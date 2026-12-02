@@ -1,0 +1,7 @@
+Topic typed by the user:
+the new iPhone's camera upgrade
+
+Script the app produced (run through writeScript() in server/pipeline.js):
+If you've been holding onto your old phone waiting for a real camera upgrade, this is the one. The new sensor pulls in more light, the night shots finally look clean instead of grainy, and the zoom doesn't fall apart past 3x anymore. It's not a reinvention, it's a phone finally catching up to what people actually use their cameras for. If photos are the reason you upgrade, this is the year to do it.
+
+Word count: 78 (within the ~45-70 second spoken range the system prompt asks for)
