@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { VoiceId } from "../lib/api";
-import { VOICES } from "../lib/api";
+import { downloadVideo, VOICES } from "../lib/api";
 
 export function StepDots({ step }: { step: number }) {
   const labels = ["Topic", "Script", "Voice & photo", "Video"];
@@ -81,6 +81,7 @@ export function VoiceStep({
   busy,
   error,
   audio,
+  voiceNote,
   voice,
   onVoiceChange,
   onGenerate,
@@ -95,6 +96,7 @@ export function VoiceStep({
   busy: boolean;
   error: string;
   audio: string;
+  voiceNote: string;
   voice: VoiceId;
   onVoiceChange: (v: VoiceId) => void;
   onGenerate: () => void;
@@ -132,6 +134,7 @@ export function VoiceStep({
       {audio && !voiceApproved && (
         <>
           <audio className="audio-player" controls src={audio} />
+          {voiceNote && <p className="hint-text">{voiceNote}</p>}
           {error && <p className="error-text">{error}</p>}
           <div className="btn-row">
             <button className="btn-ghost" onClick={onRetryVoice} disabled={busy}>
@@ -171,7 +174,19 @@ export function VoiceStep({
   );
 }
 
-export function VideoStep({ status, output, error, onRestart }: { status: string; output: string | null; error: string; onRestart: () => void }) {
+export function VideoStep({
+  status,
+  output,
+  error,
+  onRetry,
+  onRestart,
+}: {
+  status: string;
+  output: string | null;
+  error: string;
+  onRetry: () => void;
+  onRestart: () => void;
+}) {
   return (
     <div className="panel video-panel">
       {!output && !error && (
@@ -179,18 +194,25 @@ export function VideoStep({ status, output, error, onRestart }: { status: string
           <div className="rec-light" />
           <h2>Bringing the photo to life</h2>
           <p className="panel-sub">
-            {status === "starting" && "Warming up the talking-video model…"}
+            {status === "starting" && "Warming up the talking-video model. If it has been idle this can take a few minutes the first time."}
             {status === "processing" && "Matching the face to the voice — this usually takes one to three minutes."}
-            {!status && "Sending your photo and voice over…"}
+            {(!status || status === "succeeded") && "Sending your photo and voice over…"}
           </p>
         </>
       )}
       {error && (
         <>
+          <h2>The video did not finish</h2>
           <p className="error-text">{error}</p>
-          <button className="btn-primary" onClick={onRestart}>
-            Start over
-          </button>
+          <p className="panel-sub">Your approved script and voice are kept. You can try a different photo, or start over with a new topic.</p>
+          <div className="btn-row">
+            <button className="btn-ghost" onClick={onRestart}>
+              Start over
+            </button>
+            <button className="btn-primary" onClick={onRetry}>
+              Try the video again
+            </button>
+          </div>
         </>
       )}
       {output && (
@@ -198,9 +220,9 @@ export function VideoStep({ status, output, error, onRestart }: { status: string
           <h2>Your video is ready</h2>
           <video className="result-video" controls src={output} />
           <div className="btn-row">
-            <a className="btn-primary" href={output} download="talkreel-video.mp4">
+            <button className="btn-primary" onClick={() => downloadVideo(output)}>
               Download video
-            </a>
+            </button>
             <button className="btn-ghost" onClick={onRestart}>
               Make another
             </button>

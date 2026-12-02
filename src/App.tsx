@@ -6,16 +6,18 @@ import { preparePhoto } from "./lib/photo";
 
 type Stage = "topic" | "script" | "voice" | "video";
 
-const POLL_MS = 4000;
-const MAX_POLLS = 60; // ~4 minutes, well past SadTalker's usual 1-3 minute run time
+const POLL_MS = 5000;
+const MAX_POLLS = 150; // ~12 minutes: a run takes 1-3 min, plus a cold start when the model has been idle
+const MAX_POLL_ERRORS = 3; // tolerate brief network blips before giving up
 
 export default function App() {
   const [stage, setStage] = useState<Stage>("topic");
   const [topic, setTopic] = useState("");
   const [script, setScript] = useState("");
   const [fallbackNote, setFallbackNote] = useState("");
-  const [voice, setVoice] = useState<VoiceId>("rachel-warm");
+  const [voice, setVoice] = useState<VoiceId>("female");
   const [audio, setAudio] = useState("");
+  const [voiceNote, setVoiceNote] = useState("");
   const [voiceApproved, setVoiceApproved] = useState(false);
   const [photo, setPhoto] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
@@ -79,6 +81,7 @@ export default function App() {
     try {
       const res = await generateVoice(script, voice);
       setAudio(res.audio);
+      setVoiceNote(res.fallback ? `Spoken by the backup voice (${res.provider}) because ElevenLabs said: ${res.fallback}` : `Spoken by ${res.provider}.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not generate the voice. Try again.");
     } finally {
@@ -87,6 +90,7 @@ export default function App() {
   }
 
   function handleApproveScript() {
+    setError("");
     setStage("voice");
   }
 
@@ -119,12 +123,14 @@ export default function App() {
   useEffect(() => {
     if (stage !== "video" || !jobId || videoOutput) return;
     let cancelled = false;
+    let errors = 0;
     const tick = async () => {
       if (cancelled) return;
       pollRef.current += 1;
       try {
         const res = await checkVideoStatus(jobId);
         if (cancelled) return;
+        errors = 0;
         setVideoStatus(res.status);
         if (res.output) {
           setVideoOutput(res.output);
@@ -136,7 +142,11 @@ export default function App() {
         }
         setTimeout(tick, POLL_MS);
       } catch (err) {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : "Lost contact with the video model.");
+        if (cancelled) return;
+        const msg = err instanceof ApiError ? err.message : "Lost contact with the video model.";
+        // A model failure is final; a dropped connection is worth a few more tries.
+        if (/failed|canceled/i.test(msg) || ++errors >= MAX_POLL_ERRORS) setError(msg);
+        else setTimeout(tick, POLL_MS);
       }
     };
     tick();
@@ -146,10 +156,21 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, jobId]);
 
+  /** Back to the voice screen with the approved script, voice and photo kept, so the video can be retried. */
+  function retryVideo() {
+    setStage("voice");
+    setJobId("");
+    setVideoStatus("");
+    setVideoOutput(null);
+    setError("");
+    pollRef.current = 0;
+  }
+
   function restart() {
     setStage("topic");
     setScript("");
     setAudio("");
+    setVoiceNote("");
     setVoiceApproved(false);
     setPhoto("");
     setPhotoPreview("");
@@ -184,6 +205,7 @@ export default function App() {
             busy={busy}
             error={error}
             audio={audio}
+            voiceNote={voiceNote}
             voice={voice}
             onVoiceChange={setVoice}
             onGenerate={runVoice}
@@ -199,7 +221,7 @@ export default function App() {
             videoBusy={videoBusy}
           />
         )}
-        {stage === "video" && <VideoStep status={videoStatus} output={videoOutput} error={error} onRestart={restart} />}
+        {stage === "video" && <VideoStep status={videoStatus} output={videoOutput} error={error} onRetry={retryVideo} onRestart={restart} />}
       </main>
 
       <footer className="app-footer">Scripts: Gemini / Groq · Voice: ElevenLabs · Face: SadTalker (Replicate)</footer>

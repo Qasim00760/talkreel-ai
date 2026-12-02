@@ -14,22 +14,18 @@ export const scriptSchema = z.object({
 /** JSON Schema form, the shape both Gemini and Groq expect for structured output. */
 export const scriptJsonSchema = z.toJSONSchema(scriptSchema);
 
-export const VOICE_IDS = {
-  "rachel-warm": "21m00Tcm4TlvDq8ikWAM", // ElevenLabs premade voice
-  "adam-confident": "pNInz6obpgDQGcFmaJgB",
-  "bella-energetic": "EXAVITQu4vr4xnSDxMaL",
-};
+export const VOICES = ["female", "male", "deep"];
 
 export const voiceRequestSchema = z.object({
-  script: z.string().trim().min(10).max(2200),
-  voice: z.enum(Object.keys(VOICE_IDS)).default("rachel-warm"),
+  // ~200 words (~80 s). Longer clips would not fit the 4.5 MB request limit once sent on with the photo.
+  script: z.string().trim().min(10).max(1300, "The script is too long for one video. Try again for a shorter one (about 200 words max)."),
+  voice: z.enum(VOICES).default("female"),
 });
 
 export const videoRequestSchema = z.object({
-  photo: z.string().startsWith("data:image/"), // data URL, cropped/resized client-side
-  audio: z.string().startsWith("data:audio/"), // data URL of the approved ElevenLabs voice
+  photo: z.string().regex(/^data:image\/(jpeg|png|webp);base64,/, "Upload a JPG or PNG photo."), // downscaled client-side
+  audio: z.string().startsWith("data:audio/wav;base64,", "The approved voice clip is missing. Generate the voice again."),
 });
 
-export const videoStatusSchema = z.object({
-  jobId: z.string().min(1),
-});
+/** Replicate prediction ids are short lowercase alphanumerics; anything else never reaches their API. */
+export const jobIdSchema = z.string().regex(/^[a-z0-9]{10,64}$/);
