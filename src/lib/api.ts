@@ -18,10 +18,10 @@ export type ScriptResponse = { script: string; model: string; fallback: string }
 export const generateScript = (topic: string, previousScript?: string) => postJSON<ScriptResponse>("/api/script", { topic, previousScript });
 
 export type VoiceId = "female" | "male" | "deep";
-export const VOICES: { id: VoiceId; label: string }[] = [
-  { id: "female", label: "Female — clear and friendly" },
-  { id: "male", label: "Male — warm and confident" },
-  { id: "deep", label: "Male — deep and calm" },
+export const VOICES: { id: VoiceId; label: string; description: string }[] = [
+  { id: "female", label: "Female", description: "Clear and friendly" },
+  { id: "male", label: "Male", description: "Warm and confident" },
+  { id: "deep", label: "Male, deep", description: "Low and calm" },
 ];
 
 export type VoiceResponse = { audio: string; provider: string; fallback: string };

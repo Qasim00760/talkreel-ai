@@ -14,4 +14,4 @@ This folder documents one full pass through the app: topic → script → voice 
 
 ## Known limitation
 
-SadTalker works best with a front-facing, evenly lit, single-face photo. A side profile, poor lighting, or more than one face in frame noticeably reduces the quality of the mouth/head animation — this is a limitation of the underlying model, not something the app's prompt or code can work around.
+SadTalker works best with a front-facing, evenly lit, single-face photo. A side profile, poor lighting, or more than one face in frame noticeably reduces the quality of the mouth and head animation. This is a limitation of the underlying model, not something the app's prompt or code can work around.

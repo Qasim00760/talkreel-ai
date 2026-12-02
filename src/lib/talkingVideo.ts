@@ -33,14 +33,14 @@ function videoUrl(data: unknown): string | null {
 /** Turn Gradio's error into something a person can act on. */
 function explain(err: unknown): string {
   const raw = (err as { message?: string })?.message ?? (typeof err === "string" ? err : JSON.stringify(err));
-  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up on this network. Try again later, or from another network.";
+  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up on this network. Try again tomorrow, or from another network.";
   if (/(detect|find|no)\b.*\bface\b|\bface\b.*not (found|detected)/i.test(raw)) return "No clear face was found in the photo. Use a front-facing, well lit photo with one face.";
-  return `The video model could not finish: ${raw.slice(0, 240) || "unknown error"}.`;
+  return `The video model could not finish: ${raw.slice(0, 240).replace(/[.\s]+$/, "") || "unknown error"}.`;
 }
 
 /** Run SadTalker on one Space and resolve with the finished video's URL. */
 async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: File, onProgress: (p: Progress) => void): Promise<string> {
-  onProgress({ message: "Connecting to the free video model…" });
+  onProgress({ message: "Connecting to the video model." });
   const client = await Client.connect(space.id, { events: ["data", "status", "log"] });
   // Order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
   // The GFPGAN face enhancer is on: without it the 256 px face render looks blurry once pasted back into the photo.
@@ -53,9 +53,9 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
         if (typeof msg.message === "string" && msg.message) lastNote = msg.message;
         if (msg.stage === "error") throw new Error(lastNote || "The video model returned an error.");
         if (msg.stage === "pending" && msg.queue && typeof msg.position === "number") {
-          onProgress({ message: `Waiting in the free GPU queue: position ${msg.position + 1}${msg.eta ? `, about ${Math.ceil(msg.eta)} s` : ""}.` });
+          onProgress({ message: `In the queue: position ${msg.position + 1}${msg.eta ? `, about ${Math.ceil(msg.eta)} seconds` : ""}.` });
         } else if (msg.stage === "generating" || msg.stage === "pending") {
-          onProgress({ message: "Matching the face to the voice. This usually takes one to three minutes." });
+          onProgress({ message: "Making the video. This usually takes 1 to 3 minutes." });
         }
       }
       if (msg.type === "data") {
@@ -83,7 +83,7 @@ export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: strin
       errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
       if (/No clear face|GPU time for today/.test(reason)) break; // the backup Space would fail the same way
-      onProgress({ message: "The first video model could not finish. Trying the backup…" });
+      onProgress({ message: "The first video model did not finish. Trying the backup model." });
     }
   }
   // Show each Space's reason so a failure can be diagnosed instead of guessed at.

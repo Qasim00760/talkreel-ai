@@ -2,44 +2,50 @@ import { useRef, useState } from "react";
 import type { VoiceId } from "../lib/api";
 import { downloadVideo, VOICES } from "../lib/api";
 
-export function StepDots({ step }: { step: number }) {
-  const labels = ["Topic", "Script", "Voice & photo", "Video"];
+/** Average speaking pace, used to estimate video length from the script. */
+const WORDS_PER_MINUTE = 150;
+
+export function scriptLength(script: string) {
+  const words = script.trim().split(/\s+/).filter(Boolean).length;
+  const seconds = Math.round((words / WORDS_PER_MINUTE) * 60);
+  return `${words} words, about ${seconds} seconds`;
+}
+
+function StepHeader({ title, text }: { title: string; text: string }) {
   return (
-    <div className="step-dots">
-      {labels.map((label, i) => (
-        <div key={label} className={`step-dot ${i < step ? "done" : i === step ? "active" : ""}`}>
-          <span className="dot-mark">{i < step ? "✓" : i + 1}</span>
-          <span className="dot-label">{label}</span>
-        </div>
-      ))}
-    </div>
+    <header className="step-header">
+      <h1>{title}</h1>
+      <p>{text}</p>
+    </header>
   );
 }
 
-export function TopicStep({ onSubmit, busy, error }: { onSubmit: (topic: string) => void; busy: boolean; error: string }) {
-  const [topic, setTopic] = useState("");
+export function TopicStep({ initial, onSubmit, busy, error }: { initial: string; onSubmit: (topic: string) => void; busy: boolean; error: string }) {
+  const [topic, setTopic] = useState(initial);
+  const ready = topic.trim().length >= 3;
   return (
-    <form
-      className="panel topic-panel"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (topic.trim().length >= 3) onSubmit(topic.trim());
-      }}
-    >
-      <h1>What's the video about?</h1>
-      <p className="panel-sub">Give it a topic, like a new phone that just launched. The script, voice and talking video all come from this one line.</p>
-      <input
-        autoFocus
-        value={topic}
-        onChange={(e) => setTopic(e.target.value)}
-        placeholder="e.g. the new iPhone's camera upgrade"
-        maxLength={200}
-      />
-      {error && <p className="error-text">{error}</p>}
-      <button className="btn-primary" type="submit" disabled={busy || topic.trim().length < 3}>
-        {busy ? "Writing script…" : "Write the script"}
-      </button>
-    </form>
+    <section className="work">
+      <StepHeader title="Topic" text="Type what the video should be about. The app writes a short script for it." />
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) onSubmit(topic.trim());
+        }}
+      >
+        <label className="field-label" htmlFor="topic">
+          Video topic
+        </label>
+        <input id="topic" className="text-input" autoFocus value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="For example: the new iPhone camera" maxLength={200} />
+        <p className="field-help">One short line is enough. The script will be about 30 to 60 seconds long.</p>
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions">
+          <button className="btn btn-primary" type="submit" disabled={busy || !ready}>
+            {busy ? "Writing script..." : "Write script"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -47,33 +53,38 @@ export function ScriptStep({
   script,
   busy,
   error,
-  fallbackNote,
+  note,
   onApprove,
   onRetry,
 }: {
   script: string;
   busy: boolean;
   error: string;
-  fallbackNote: string;
+  note: string;
   onApprove: () => void;
   onRetry: () => void;
 }) {
   return (
-    <div className="panel">
-      <h2>Here's the script</h2>
-      <p className="panel-sub">Read it out loud in your head — does it sound like something you'd actually say on camera?</p>
-      <div className="script-box">{script}</div>
-      {fallbackNote && <p className="hint-text">{fallbackNote}</p>}
-      {error && <p className="error-text">{error}</p>}
-      <div className="btn-row">
-        <button className="btn-ghost" onClick={onRetry} disabled={busy}>
-          {busy ? "Writing again…" : "Try again"}
-        </button>
-        <button className="btn-primary" onClick={onApprove} disabled={busy}>
-          Approve script
-        </button>
+    <section className="work">
+      <StepHeader title="Script" text="Read the script. Approve it, or ask for a new one." />
+      <div className="card">
+        <div className="card-top">
+          <span className="field-label">Script</span>
+          <span className="meta">{scriptLength(script)}</span>
+        </div>
+        <div className="script-box">{script}</div>
+        {note && <p className="note">{note}</p>}
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions">
+          <button className="btn btn-secondary" onClick={onRetry} disabled={busy}>
+            {busy ? "Writing..." : "Write a new one"}
+          </button>
+          <button className="btn btn-primary" onClick={onApprove} disabled={busy}>
+            Approve script
+          </button>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -81,94 +92,113 @@ export function VoiceStep({
   busy,
   error,
   audio,
-  voiceNote,
+  note,
+  noteIsWarning,
   voice,
   onVoiceChange,
   onGenerate,
-  voiceApproved,
-  onApproveVoice,
-  onRetryVoice,
-  photoPreview,
-  onPhotoChange,
-  onCreateVideo,
+  onApprove,
 }: {
   busy: boolean;
   error: string;
   audio: string;
-  voiceNote: string;
+  note: string;
+  noteIsWarning: boolean;
   voice: VoiceId;
   onVoiceChange: (v: VoiceId) => void;
   onGenerate: () => void;
-  voiceApproved: boolean;
-  onApproveVoice: () => void;
-  onRetryVoice: () => void;
-  photoPreview: string;
+  onApprove: () => void;
+}) {
+  return (
+    <section className="work">
+      <StepHeader title="Voice" text="Choose a voice and listen to the script read aloud." />
+      <div className="card">
+        <span className="field-label">Voice</span>
+        <div className="voice-list" role="radiogroup" aria-label="Voice">
+          {VOICES.map((v) => (
+            <label key={v.id} className={`voice-option ${voice === v.id ? "selected" : ""}`}>
+              <input type="radio" name="voice" checked={voice === v.id} onChange={() => onVoiceChange(v.id)} disabled={busy} />
+              <span className="voice-name">{v.label}</span>
+              <span className="voice-desc">{v.description}</span>
+            </label>
+          ))}
+        </div>
+
+        {audio && (
+          <div className="listen">
+            <span className="field-label">Listen</span>
+            <audio className="audio-player" controls src={audio} />
+            {note && <p className={noteIsWarning ? "note" : "note note-info"}>{note}</p>}
+          </div>
+        )}
+
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions">
+          {!audio ? (
+            <button className="btn btn-primary" onClick={onGenerate} disabled={busy}>
+              {busy ? "Generating voice..." : "Generate voice"}
+            </button>
+          ) : (
+            <>
+              <button className="btn btn-secondary" onClick={onGenerate} disabled={busy}>
+                {busy ? "Generating..." : "Generate again"}
+              </button>
+              <button className="btn btn-primary" onClick={onApprove} disabled={busy}>
+                Approve voice
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function PhotoStep({
+  photo,
+  error,
+  onPhotoChange,
+  onCreate,
+}: {
+  photo: string;
+  error: string;
   onPhotoChange: (file: File) => void;
-  onCreateVideo: () => void;
+  onCreate: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="panel">
-      <h2>Give it a voice</h2>
-      <p className="panel-sub">Pick a voice and listen before you move on — once you upload a photo, this is the voice your face will speak with.</p>
+    <section className="work">
+      <StepHeader title="Photo" text="Upload a clear photo of your face. The video will use this photo." />
+      <div className="card">
+        <button type="button" className={`dropzone ${photo ? "has-photo" : ""}`} onClick={() => fileRef.current?.click()}>
+          {photo ? (
+            <>
+              <img src={photo} alt="Your photo" />
+              <span className="dropzone-change">Change photo</span>
+            </>
+          ) : (
+            <>
+              <span className="dropzone-title">Choose a photo</span>
+              <span className="dropzone-help">JPG or PNG, up to 10 MB</span>
+            </>
+          )}
+        </button>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && onPhotoChange(e.target.files[0])} />
 
-      {!audio && (
-        <>
-          <div className="voice-picker">
-            {VOICES.map((v) => (
-              <label key={v.id} className={`voice-option ${voice === v.id ? "selected" : ""}`}>
-                <input type="radio" name="voice" checked={voice === v.id} onChange={() => onVoiceChange(v.id)} />
-                {v.label}
-              </label>
-            ))}
-          </div>
-          {error && <p className="error-text">{error}</p>}
-          <button className="btn-primary" onClick={onGenerate} disabled={busy}>
-            {busy ? "Generating voice…" : "Generate voice"}
+        <ul className="tips">
+          <li>Face the camera directly</li>
+          <li>Only one person in the photo</li>
+          <li>Good light, with the face not covered</li>
+        </ul>
+
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions">
+          <button className="btn btn-primary" onClick={onCreate} disabled={!photo}>
+            Create video
           </button>
-        </>
-      )}
-
-      {audio && !voiceApproved && (
-        <>
-          <audio className="audio-player" controls src={audio} />
-          {voiceNote && <p className="hint-text">{voiceNote}</p>}
-          {error && <p className="error-text">{error}</p>}
-          <div className="btn-row">
-            <button className="btn-ghost" onClick={onRetryVoice} disabled={busy}>
-              {busy ? "Generating…" : "Try again"}
-            </button>
-            <button className="btn-primary" onClick={onApproveVoice}>
-              Approve voice
-            </button>
-          </div>
-        </>
-      )}
-
-      {voiceApproved && (
-        <>
-          <audio className="audio-player" controls src={audio} />
-          <div className="upload-box" onClick={() => fileRef.current?.click()}>
-            {photoPreview ? (
-              <img src={photoPreview} alt="Your upload" className="upload-preview" />
-            ) : (
-              <span>Click to upload a clear photo of your face</span>
-            )}
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => e.target.files?.[0] && onPhotoChange(e.target.files[0])}
-          />
-          {error && <p className="error-text">{error}</p>}
-          <button className="btn-primary" onClick={onCreateVideo} disabled={!photoPreview}>
-            Create the talking video
-          </button>
-        </>
-      )}
-    </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -185,44 +215,48 @@ export function VideoStep({
   onRetry: () => void;
   onRestart: () => void;
 }) {
-  return (
-    <div className="panel video-panel">
-      {!output && !error && (
-        <>
-          <div className="rec-light" />
-          <h2>Bringing the photo to life</h2>
-          <p className="panel-sub" aria-live="polite">{progress}</p>
-        </>
-      )}
-      {error && (
-        <>
-          <h2>The video did not finish</h2>
+  if (error) {
+    return (
+      <section className="work">
+        <StepHeader title="Video failed" text="Your script and voice are saved. You can try again with the same or a different photo." />
+        <div className="card">
           <p className="error-text">{error}</p>
-          <p className="panel-sub">Your approved script and voice are kept. You can try a different photo, or start over with a new topic.</p>
-          <div className="btn-row">
-            <button className="btn-ghost" onClick={onRestart}>
+          <div className="actions">
+            <button className="btn btn-secondary" onClick={onRestart}>
               Start over
             </button>
-            <button className="btn-primary" onClick={onRetry}>
-              Try the video again
+            <button className="btn btn-primary" onClick={onRetry}>
+              Try again
             </button>
           </div>
-        </>
-      )}
-      {output && (
-        <>
-          <h2>Your video is ready</h2>
-          <video className="result-video" controls src={output} />
-          <div className="btn-row">
-            <button className="btn-primary" onClick={() => downloadVideo(output)}>
+        </div>
+      </section>
+    );
+  }
+  if (output) {
+    return (
+      <section className="work">
+        <StepHeader title="Video ready" text="Watch the video in the preview, then download it." />
+        <div className="card">
+          <div className="actions actions-start">
+            <button className="btn btn-primary" onClick={() => downloadVideo(output)}>
               Download video
             </button>
-            <button className="btn-ghost" onClick={onRestart}>
-              Make another
+            <button className="btn btn-secondary" onClick={onRestart}>
+              Create another video
             </button>
           </div>
-        </>
-      )}
-    </div>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="work">
+      <StepHeader title="Creating video" text="This usually takes 1 to 3 minutes. Keep this page open." />
+      <div className="card progress-card">
+        <span className="spinner" aria-hidden="true" />
+        <p aria-live="polite">{progress}</p>
+      </div>
+    </section>
   );
 }

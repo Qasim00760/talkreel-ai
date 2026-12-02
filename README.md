@@ -1,14 +1,14 @@
 # TalkReel AI
 
-Turn one topic and one photo into a short talking-head video — no camera, no mic, no filming. Type a topic, and the app writes a script, speaks it in a natural voice, then animates your uploaded photo to talk along with that voice. You approve the script and the voice before either one is used, so the finished video never says or sounds like something you didn't sign off on.
+Turn one topic and one photo into a short talking-head video, with no camera, mic or filming. Type a topic, and the app writes a script, speaks it in a natural voice, then animates your uploaded photo to talk along with that voice. You approve the script and the voice before either one is used, so the finished video never says or sounds like something you didn't sign off on.
 
 **Live demo:** _add after deploying_
 **Video of it working:** see `docs/screenshots/`
 
 ## How it works
 
-1. **Topic → script.** You type a topic. Gemini (with Groq as an automatic backup when Gemini is out of quota or busy) writes a short, spoken-style script — not a wall of facts, something a real reviewer would actually say on camera.
-2. **Approve or retry the script.** Don't like it? Try again — the model is told not to repeat the draft you rejected.
+1. **Topic → script.** You type a topic. Gemini (with Groq as an automatic backup when Gemini is out of quota or busy) writes a short, spoken-style script that sounds like a reviewer talking, not a list of facts.
+2. **Approve or retry the script.** If you ask for a new one, the model is told not to repeat the draft you rejected.
 3. **Script → voice.** Once you approve the script, pick a voice and ElevenLabs turns it into an audio clip. If ElevenLabs refuses (free limit reached, or a plan restriction), Gemini text-to-speech speaks it instead, and the screen says which one did and why. Listen before moving on.
 4. **Approve or retry the voice**, same pattern as the script.
 5. **Photo → talking video.** Upload a clear photo of your face. The approved photo and voice clip go to SadTalker running free on Hugging Face Spaces, which animates the photo's mouth and head to match the audio.
@@ -18,13 +18,13 @@ Generation takes one to several minutes on the free GPU, so the browser talks to
 
 ## Why this shape
 
-The brief's one hard rule is that the person stays in control at every step: nothing moves forward without an explicit approval, and "try again" has to actually produce something different. That ruled out a single "generate everything" button — the script, the voice and the video are three separate requests, each gated by a button click, with the previous approved draft passed back into the model so a retry isn't just a reroll of the same text.
+The brief's one hard rule is that the person stays in control at every step: nothing moves forward without an explicit approval, and "try again" has to actually produce something different. That ruled out a single "generate everything" button. The script, the voice and the video are separate requests, each gated by a button click, with the previous approved draft passed back into the model so a retry isn't just a reroll of the same text.
 
 ## Stack
 
 - **Frontend:** React + TypeScript (Vite)
 - **Backend:** Node.js + Express, deployed as a single Vercel project (static site + serverless functions)
-- **Script:** Google Gemini (`@google/genai`), with Groq as an automatic fallback — the same two-provider pattern used in the other Generative AI projects in this portfolio, with structured JSON output and a 60-second cooldown on whichever provider last hit its quota
+- **Script:** Google Gemini (`@google/genai`), with Groq as an automatic fallback. It is the same two-provider pattern used in the other Generative AI projects in this portfolio, with structured JSON output and a 60-second cooldown on whichever provider last hit its quota
 - **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS as an automatic backup. Both return raw PCM that the server wraps as a 16 kHz WAV, because SadTalker reads WAV, not MP3
 - **Talking photo:** [SadTalker](https://github.com/OpenTalker/SadTalker) on free Hugging Face Spaces (ZeroGPU), called from the browser with `@gradio/client`. No GPU, model weights or paid API needed; the free GPU quota counts per visitor
 - **Testing:** Vitest + Supertest, with the AI/voice/video providers mocked so tests run without real API calls
@@ -33,7 +33,7 @@ The brief's one hard rule is that the person stays in control at every step: not
 
 ```bash
 npm install
-cp .env.example .env   # add your own keys — see below
+cp .env.example .env   # add your own keys (see below)
 npm run dev
 ```
 
@@ -47,7 +47,7 @@ This starts the Express API on `:3001` and the Vite dev server on `:5173` (proxi
 | `GROQ_API_KEY` | https://console.groq.com/keys | Script writing (backup, used automatically if Gemini is out of quota) |
 | `ELEVENLABS_API_KEY` | https://elevenlabs.io/app/developers/api-keys | Text-to-speech (Gemini TTS is used if it refuses) |
 
-All of these are free tiers with limits (the Hugging Face GPU quota resets daily) — plan testing in advance rather than the night before.
+All of these are free tiers with limits (the Hugging Face GPU quota resets daily), so plan testing in advance.
 
 ## What's deliberately not included
 
