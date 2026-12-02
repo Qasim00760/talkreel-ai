@@ -10,7 +10,7 @@ async function loadPrompt(name) {
   return cache.get(name);
 }
 
-import { scriptSchema } from "./schemas.js";
+import { scriptJsonSchema } from "./schemas.js";
 
 /** Writes one spoken video script about the topic. A previous rejected draft (if any) is shown so a "try again" differs. */
 export async function writeScript({ topic, previousScript }, generate, opts = {}) {
@@ -19,6 +19,6 @@ export async function writeScript({ topic, previousScript }, generate, opts = {}
     ? `\nThe person asked for a different take. Do not repeat this earlier draft:\n<previous_draft>\n${previousScript}\n</previous_draft>\n`
     : "";
   const prompt = template.replace("{{topic}}", topic).replace("{{retry_note}}", retryNote);
-  const out = await generate({ system, prompt, schema: scriptSchema, temperature: 0.8, thinkingLevel: "LOW" }, opts);
+  const out = await generate({ system, prompt, schema: scriptJsonSchema, temperature: 0.8, thinkingLevel: "LOW" }, opts);
   return out.script.trim();
 }

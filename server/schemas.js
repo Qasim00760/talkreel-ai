@@ -11,6 +11,8 @@ export const topicSchema = z.object({
 export const scriptSchema = z.object({
   script: z.string().min(20).max(2200),
 });
+/** JSON Schema form, the shape both Gemini and Groq expect for structured output. */
+export const scriptJsonSchema = z.toJSONSchema(scriptSchema);
 
 export const VOICE_IDS = {
   "rachel-warm": "21m00Tcm4TlvDq8ikWAM", // ElevenLabs premade voice
