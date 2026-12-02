@@ -1,0 +1,7 @@
+Write one spoken video script about this topic.
+
+<topic>
+{{topic}}
+</topic>
+{{retry_note}}
+Return JSON matching the given schema: { "script": "..." }.
