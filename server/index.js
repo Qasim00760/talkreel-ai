@@ -18,5 +18,4 @@ app.listen(port, () => {
   console.log(`TalkReel AI server on http://localhost:${port}`);
   if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY) console.warn("No AI key set. Copy .env.example to .env and add GEMINI_API_KEY or GROQ_API_KEY.");
   if (!process.env.ELEVENLABS_API_KEY) console.warn("No ELEVENLABS_API_KEY set. Voice generation will fail until it is added.");
-  if (!process.env.REPLICATE_API_TOKEN) console.warn("No REPLICATE_API_TOKEN set. Talking-video generation will fail until it is added.");
 });

@@ -1,14 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ScriptStep, StepDots, TopicStep, VideoStep, VoiceStep } from "./components/Steps";
 import type { VoiceId } from "./lib/api";
-import { ApiError, checkVideoStatus, generateScript, generateVoice, submitVideo } from "./lib/api";
+import { ApiError, generateScript, generateVoice } from "./lib/api";
+import { makeTalkingVideo } from "./lib/talkingVideo";
 import { preparePhoto } from "./lib/photo";
 
 type Stage = "topic" | "script" | "voice" | "video";
 
-const POLL_MS = 5000;
-const MAX_POLLS = 150; // ~12 minutes: a run takes 1-3 min, plus a cold start when the model has been idle
-const MAX_POLL_ERRORS = 3; // tolerate brief network blips before giving up
 
 export default function App() {
   const [stage, setStage] = useState<Stage>("topic");
@@ -21,15 +19,12 @@ export default function App() {
   const [voiceApproved, setVoiceApproved] = useState(false);
   const [photo, setPhoto] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
-  const [jobId, setJobId] = useState("");
-  const [videoStatus, setVideoStatus] = useState("");
+  const [videoProgress, setVideoProgress] = useState("");
   const [videoOutput, setVideoOutput] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
-  const [videoBusy, setVideoBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const pollRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -106,64 +101,24 @@ export default function App() {
   }
 
   async function handleCreateVideo() {
-    setVideoBusy(true);
     setError("");
+    setVideoOutput(null);
+    setVideoProgress("Sending your photo and voice over…");
+    setStage("video");
     try {
-      const { jobId: id, status } = await submitVideo(photo, audio);
-      setJobId(id);
-      setVideoStatus(status);
-      setStage("video");
+      // The approved voice clip and photo are passed exactly as approved; nothing is regenerated here.
+      setVideoOutput(await makeTalkingVideo(photo, audio, (p) => setVideoProgress(p.message)));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not start the video. Try again.");
-    } finally {
-      setVideoBusy(false);
+      setError(err instanceof Error ? err.message : "The video model returned an error.");
     }
   }
-
-  useEffect(() => {
-    if (stage !== "video" || !jobId || videoOutput) return;
-    let cancelled = false;
-    let errors = 0;
-    const tick = async () => {
-      if (cancelled) return;
-      pollRef.current += 1;
-      try {
-        const res = await checkVideoStatus(jobId);
-        if (cancelled) return;
-        errors = 0;
-        setVideoStatus(res.status);
-        if (res.output) {
-          setVideoOutput(res.output);
-          return;
-        }
-        if (pollRef.current >= MAX_POLLS) {
-          setError("This is taking longer than expected. The model may still finish — try checking back, or start over.");
-          return;
-        }
-        setTimeout(tick, POLL_MS);
-      } catch (err) {
-        if (cancelled) return;
-        const msg = err instanceof ApiError ? err.message : "Lost contact with the video model.";
-        // A model failure is final; a dropped connection is worth a few more tries.
-        if (/failed|canceled/i.test(msg) || ++errors >= MAX_POLL_ERRORS) setError(msg);
-        else setTimeout(tick, POLL_MS);
-      }
-    };
-    tick();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, jobId]);
 
   /** Back to the voice screen with the approved script, voice and photo kept, so the video can be retried. */
   function retryVideo() {
     setStage("voice");
-    setJobId("");
-    setVideoStatus("");
+    setVideoProgress("");
     setVideoOutput(null);
     setError("");
-    pollRef.current = 0;
   }
 
   function restart() {
@@ -174,11 +129,9 @@ export default function App() {
     setVoiceApproved(false);
     setPhoto("");
     setPhotoPreview("");
-    setJobId("");
-    setVideoStatus("");
+    setVideoProgress("");
     setVideoOutput(null);
     setError("");
-    pollRef.current = 0;
   }
 
   const stepIndex = { topic: 0, script: 1, voice: 2, video: 3 }[stage];
@@ -218,13 +171,12 @@ export default function App() {
             photoPreview={photoPreview}
             onPhotoChange={handlePhotoChange}
             onCreateVideo={handleCreateVideo}
-            videoBusy={videoBusy}
           />
         )}
-        {stage === "video" && <VideoStep status={videoStatus} output={videoOutput} error={error} onRetry={retryVideo} onRestart={restart} />}
+        {stage === "video" && <VideoStep progress={videoProgress} output={videoOutput} error={error} onRetry={retryVideo} onRestart={restart} />}
       </main>
 
-      <footer className="app-footer">Scripts: Gemini / Groq · Voice: ElevenLabs · Face: SadTalker (Replicate)</footer>
+      <footer className="app-footer">Scripts: Gemini / Groq · Voice: ElevenLabs · Face: SadTalker (Hugging Face)</footer>
     </div>
   );
 }

@@ -6,12 +6,10 @@ import { createElevenLabsClient, ELEVEN_VOICES } from "../server/elevenlabs.js";
 import { createGeminiTts, rankTtsModels } from "../server/gemini-tts.js";
 import { ModelError } from "../server/gemini.js";
 import { writeScript } from "../server/pipeline.js";
-import { createReplicateClient, SADTALKER_VERSION } from "../server/replicate.js";
 import { scriptJsonSchema } from "../server/schemas.js";
 import { createVoiceChain } from "../server/voice.js";
 
 const WAV = "data:audio/wav;base64,UklGRgAAAABXQVZF";
-const JPG = "data:image/jpeg;base64,/9j/AAAA";
 
 function fakeGenerate(script = "This is a short, natural sounding test script about a gadget that just launched, written the way a real reviewer would talk.") {
   const g = vi.fn(async () => ({ script }));
@@ -20,14 +18,9 @@ function fakeGenerate(script = "This is a short, natural sounding test script ab
   return g;
 }
 const fakeVoice = () => ({ speak: vi.fn(async () => ({ audio: WAV, provider: "ElevenLabs", fallback: "" })) });
-const fakeVideo = (overrides = {}) => ({
-  submit: vi.fn(async () => ({ jobId: "abc123def456", status: "starting" })),
-  checkStatus: vi.fn(async () => ({ status: "succeeded", output: "https://replicate.delivery/x/out.mp4" })),
-  ...overrides,
-});
 const noLimit = (_q, _s, next) => next();
 const app = (opts = {}) =>
-  createApp({ generate: fakeGenerate(), voice: fakeVoice(), video: fakeVideo(), limiter: noLimit, mediaLimiter: noLimit, pollLimiter: noLimit, ...opts });
+  createApp({ generate: fakeGenerate(), voice: fakeVoice(), limiter: noLimit, mediaLimiter: noLimit, ...opts });
 
 /** Minimal fetch Response stand-in. */
 const reply = (status, body, binary) => ({
@@ -145,35 +138,6 @@ describe("voice chain", () => {
   });
 });
 
-describe("Replicate / SadTalker", () => {
-  it("calls the pinned version with SadTalker's real input names and named files", async () => {
-    const client = { predictions: { create: vi.fn(async () => ({ id: "p1abcdefghij", status: "starting" })) } };
-    const out = await createReplicateClient({ client }).submit({ photo: JPG, audio: WAV });
-    expect(out).toEqual({ jobId: "p1abcdefghij", status: "starting" });
-    const { version, input } = client.predictions.create.mock.calls[0][0];
-    expect(version).toBe(SADTALKER_VERSION);
-    expect(input.source_image).toBeInstanceOf(File);
-    expect(input.source_image.name).toBe("photo.jpg");
-    expect(input.driven_audio.name).toBe("voice.wav"); // SadTalker accepts .wav, not .mp3
-    expect(input.still_mode).toBe(true);
-    expect(input.preprocess).toBe("full");
-    expect(input).not.toHaveProperty("still"); // wrong names from the first version must not come back
-    expect(input).not.toHaveProperty("enhancer");
-  });
-
-  it("explains a failed run and a missing billing setup", async () => {
-    const failed = { predictions: { get: async () => ({ status: "failed", error: "No face detected" }) } };
-    await expect(createReplicateClient({ client: failed }).checkStatus("p1abcdefghij")).rejects.toThrow(/No face detected/);
-    const unpaid = { predictions: { create: async () => Promise.reject(Object.assign(new Error("Payment required"), { response: { status: 402 } })) } };
-    await expect(createReplicateClient({ client: unpaid }).submit({ photo: JPG, audio: WAV })).rejects.toThrow(/prepaid credit/);
-  });
-
-  it("only returns the output once the run has succeeded", async () => {
-    const running = { predictions: { get: async () => ({ status: "processing", output: null }) } };
-    expect(await createReplicateClient({ client: running }).checkStatus("p1abcdefghij")).toEqual({ status: "processing", output: null });
-  });
-});
-
 describe("API", () => {
   it("writes a script and reports which model answered", async () => {
     const res = await request(app()).post("/api/script").send({ topic: "a new phone's camera" });
@@ -201,26 +165,8 @@ describe("API", () => {
     expect(res.body.error).toMatch(/too long/);
   });
 
-  it("accepts a ~3.5 MB photo + voice request (the old 200 KB limit would have refused it)", async () => {
-    const audio = `data:audio/wav;base64,${Buffer.alloc(2_500_000).toString("base64")}`;
-    const res = await request(app()).post("/api/video").send({ photo: JPG, audio });
-    expect(res.status).toBe(200);
-    expect(res.body.jobId).toBe("abc123def456");
-  });
-
-  it("refuses an MP3 clip, which SadTalker cannot read", async () => {
-    const res = await request(app()).post("/api/video").send({ photo: JPG, audio: "data:audio/mpeg;base64,AAAA" });
-    expect(res.status).toBe(400);
-    expect(res.body.field).toBe("audio");
-  });
-
-  it("reports job status and rejects malformed job ids", async () => {
-    expect((await request(app()).get("/api/video/status/abc123def456")).body.output).toMatch(/out\.mp4$/);
-    expect((await request(app()).get("/api/video/status/..%2F..%2Fsecrets")).status).toBe(400);
-  });
-
   it("rate limits repeated script requests", async () => {
-    const a = createApp({ generate: fakeGenerate(), voice: fakeVoice(), video: fakeVideo(), limiter: rateLimit({ max: 1 }), mediaLimiter: noLimit, pollLimiter: noLimit });
+    const a = createApp({ generate: fakeGenerate(), voice: fakeVoice(), limiter: rateLimit({ max: 1 }), mediaLimiter: noLimit });
     expect((await request(a).post("/api/script").send({ topic: "a new phone's camera" })).status).toBe(200);
     expect((await request(a).post("/api/script").send({ topic: "a new phone's camera" })).status).toBe(429);
   });

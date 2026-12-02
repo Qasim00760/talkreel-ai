@@ -27,10 +27,6 @@ export const VOICES: { id: VoiceId; label: string }[] = [
 export type VoiceResponse = { audio: string; provider: string; fallback: string };
 export const generateVoice = (script: string, voice: VoiceId) => postJSON<VoiceResponse>("/api/voice", { script, voice });
 
-export const submitVideo = (photo: string, audio: string) => postJSON<{ jobId: string; status: string }>("/api/video", { photo, audio });
-
-export type VideoStatus = { status: string; output: string | null };
-export const checkVideoStatus = async (jobId: string): Promise<VideoStatus> => readJson(await fetch(`/api/video/status/${jobId}`));
 
 /** Save the finished video as a file. Falls back to opening it if the video host blocks cross-site downloads. */
 export async function downloadVideo(url: string, name = "talkreel-video.mp4") {

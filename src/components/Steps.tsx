@@ -91,7 +91,6 @@ export function VoiceStep({
   photoPreview,
   onPhotoChange,
   onCreateVideo,
-  videoBusy,
 }: {
   busy: boolean;
   error: string;
@@ -106,7 +105,6 @@ export function VoiceStep({
   photoPreview: string;
   onPhotoChange: (file: File) => void;
   onCreateVideo: () => void;
-  videoBusy: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -165,8 +163,8 @@ export function VoiceStep({
             onChange={(e) => e.target.files?.[0] && onPhotoChange(e.target.files[0])}
           />
           {error && <p className="error-text">{error}</p>}
-          <button className="btn-primary" onClick={onCreateVideo} disabled={!photoPreview || videoBusy}>
-            {videoBusy ? "Starting…" : "Create the talking video"}
+          <button className="btn-primary" onClick={onCreateVideo} disabled={!photoPreview}>
+            Create the talking video
           </button>
         </>
       )}
@@ -175,13 +173,13 @@ export function VoiceStep({
 }
 
 export function VideoStep({
-  status,
+  progress,
   output,
   error,
   onRetry,
   onRestart,
 }: {
-  status: string;
+  progress: string;
   output: string | null;
   error: string;
   onRetry: () => void;
@@ -193,11 +191,7 @@ export function VideoStep({
         <>
           <div className="rec-light" />
           <h2>Bringing the photo to life</h2>
-          <p className="panel-sub">
-            {status === "starting" && "Warming up the talking-video model. If it has been idle this can take a few minutes the first time."}
-            {status === "processing" && "Matching the face to the voice — this usually takes one to three minutes."}
-            {(!status || status === "succeeded") && "Sending your photo and voice over…"}
-          </p>
+          <p className="panel-sub" aria-live="polite">{progress}</p>
         </>
       )}
       {error && (
