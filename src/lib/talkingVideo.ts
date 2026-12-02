@@ -33,21 +33,25 @@ function videoUrl(data: unknown): string | null {
 /** Turn Gradio's error into something a person can act on. */
 function explain(err: unknown): string {
   const raw = (err as { message?: string })?.message ?? (typeof err === "string" ? err : JSON.stringify(err));
-  if (/quota|ZeroGPU|exceeded your GPU/i.test(raw)) return "The free GPU time for today is used up on this network. Try again later, or from another network.";
+  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up on this network. Try again later, or from another network.";
   if (/(detect|find|no)\b.*\bface\b|\bface\b.*not (found|detected)/i.test(raw)) return "No clear face was found in the photo. Use a front-facing, well lit photo with one face.";
-  return raw.slice(0, 240) || "The video model returned an error.";
+  return `The video model could not finish: ${raw.slice(0, 240) || "unknown error"}.`;
 }
 
 /** Run SadTalker on one Space and resolve with the finished video's URL. */
 async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: File, onProgress: (p: Progress) => void): Promise<string> {
   onProgress({ message: "Connecting to the free video model…" });
-  const client = await Client.connect(space.id);
+  const client = await Client.connect(space.id, { events: ["data", "status", "log"] });
   // Order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
-  const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "full", true, false, 2, 256, 0]);
+  // The GFPGAN face enhancer is on: without it the 256 px face render looks blurry once pasted back into the photo.
+  const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "full", true, true, 2, 256, 0]);
+  let lastNote = ""; // the Space's own last warning or status text, shown if it ends without a video
   try {
     for await (const msg of job) {
+      if (msg.type === "log" && msg.log) lastNote = msg.log;
       if (msg.type === "status") {
-        if (msg.stage === "error") throw new Error(typeof msg.message === "string" ? msg.message : "The video model returned an error.");
+        if (typeof msg.message === "string" && msg.message) lastNote = msg.message;
+        if (msg.stage === "error") throw new Error(lastNote || "The video model returned an error.");
         if (msg.stage === "pending" && msg.queue && typeof msg.position === "number") {
           onProgress({ message: `Waiting in the free GPU queue: position ${msg.position + 1}${msg.eta ? `, about ${Math.ceil(msg.eta)} s` : ""}.` });
         } else if (msg.stage === "generating" || msg.stage === "pending") {
@@ -57,27 +61,31 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
       if (msg.type === "data") {
         const url = videoUrl(msg.data);
         if (url) return url;
+        // SadTalker returns nothing when it cannot use the photo (usually no face found) or the GPU run was cut off.
+        throw new Error(lastNote || "no video returned (the face may not have been found, or the free GPU time ran out)");
       }
     }
   } finally {
     client.close();
   }
-  throw new Error("The video model finished without returning a video.");
+  throw new Error(lastNote || "no video returned (the free GPU time may have run out)");
 }
 
 /** Try each Space in turn; a face/photo problem is final, anything else moves to the backup Space. */
 export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: string, onProgress: (p: Progress) => void): Promise<string> {
   const [photo, audio] = await Promise.all([toFile(photoDataUrl, "photo.jpg"), toFile(audioDataUrl, "voice.wav")]);
-  let last = "";
+  const errors: string[] = [];
   for (const space of SPACES) {
     try {
       return await runOnSpace(space, photo, audio, onProgress);
     } catch (err) {
-      last = explain(err);
+      const reason = explain(err);
+      errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
-      if (/No clear face|GPU time/.test(last)) break; // the backup Space would fail the same way
-      onProgress({ message: "The first video model is busy. Trying the backup…" });
+      if (/No clear face|GPU time for today/.test(reason)) break; // the backup Space would fail the same way
+      onProgress({ message: "The first video model could not finish. Trying the backup…" });
     }
   }
-  throw new Error(last);
+  // Show each Space's reason so a failure can be diagnosed instead of guessed at.
+  throw new Error([...new Set(errors)].join(" Backup: "));
 }

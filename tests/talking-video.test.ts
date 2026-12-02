@@ -7,7 +7,7 @@ const calls: { space: string; endpoint: string; data: unknown[] }[] = [];
 vi.mock("@gradio/client", () => ({
   handle_file: (f: unknown) => f,
   Client: {
-    connect: async (space: string) => ({
+    connect: async (space: string, _opts?: unknown) => ({
       submit: (endpoint: string, data: unknown[]) => {
         calls.push({ space, endpoint, data });
         return runs[space]();
@@ -39,7 +39,7 @@ describe("free talking video (SadTalker on Hugging Face)", () => {
     expect(calls[0]).toMatchObject({ space: "UnitedK/my-sadtalker", endpoint: "/generate_video" });
     expect(photo.name).toBe("photo.jpg");
     expect(voice.name).toBe("voice.wav");
-    expect([preprocess, still, enhancer, batch, size, pose]).toEqual(["full", true, false, 2, 256, 0]);
+    expect([preprocess, still, enhancer, batch, size, pose]).toEqual(["full", true, true, 2, 256, 0]);
     expect(progress.some((m) => m.includes("position 2"))).toBe(true);
   });
 
@@ -71,6 +71,18 @@ describe("free talking video (SadTalker on Hugging Face)", () => {
 });
 
 describe("error wording", () => {
+  it("reports the Space's own last message when it ends without a video, and tries the backup", async () => {
+    runs[SPACES[0].id] = async function* () {
+      yield { type: "log", log: "ZeroGPU worker error", level: "warning" };
+      yield { type: "data", data: [null] };
+    };
+    runs[SPACES[1].id] = async function* () {
+      yield { type: "status", stage: "complete" };
+    };
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/ZeroGPU worker error.*Backup: .*no video returned/);
+    expect(calls).toHaveLength(2);
+  });
+
   it("does not mistake a huggingface.co connection error for a face problem", async () => {
     runs[SPACES[0].id] = async function* () {
       yield { type: "status", stage: "error", message: "Could not reach huggingface.co" };
