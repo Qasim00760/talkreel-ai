@@ -2,8 +2,7 @@
 
 Turn one topic and one photo into a short talking-head video, with no camera, mic or filming. Type a topic, and the app writes a script, speaks it in a natural voice, then animates your uploaded photo to talk along with that voice. You approve the script and the voice before either one is used, so the finished video never says or sounds like something you didn't sign off on.
 
-**Live demo:** _add after deploying_
-**Video of it working:** see `docs/screenshots/`
+**Live demo:** https://talkreel-ai.vercel.app
 
 ## How it works
 
@@ -14,7 +13,7 @@ Turn one topic and one photo into a short talking-head video, with no camera, mi
 5. **Photo → talking video.** Upload a clear photo of your face. The approved photo and voice clip go to SadTalker running free on Hugging Face Spaces, which animates the photo's mouth and head to match the audio.
 6. **Watch and download** the finished video.
 
-Generation takes one to several minutes on the free GPU, so the browser talks to the Hugging Face Space directly (with the official `@gradio/client`) instead of through a serverless function that would time out. The screen shows the queue position while it waits, and a second SadTalker Space is used if the first is down or busy.
+Generation takes one to several minutes on the free GPU, so the browser talks to the Hugging Face Space directly (with the official `@gradio/client`) instead of through a serverless function that would time out. The screen shows the queue position while it waits, and a second SadTalker Space is used if the first is down or busy. Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day; pasting a free Hugging Face token on the Photo step uses that account's larger daily allowance instead. The token stays in the browser and is sent only to Hugging Face.
 
 ## Why this shape
 

@@ -14,6 +14,10 @@ export const SPACES = [
 ];
 
 export type Progress = { message: string };
+export type HfToken = `hf_${string}`;
+
+/** A Hugging Face access token looks like hf_ followed by letters and digits. */
+export const isHfToken = (t: string): t is HfToken => /^hf_[A-Za-z0-9]{20,}$/.test(t.trim());
 
 /** Data URL (from the photo/voice steps) to a named file the Space can store. */
 async function toFile(dataUrl: string, name: string): Promise<File> {
@@ -33,15 +37,17 @@ function videoUrl(data: unknown): string | null {
 /** Turn Gradio's error into something a person can act on. */
 function explain(err: unknown): string {
   const raw = (err as { message?: string })?.message ?? (typeof err === "string" ? err : JSON.stringify(err));
-  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up on this network. Try again tomorrow, or from another network.";
+  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up. Try again tomorrow, from another network, or add a free Hugging Face token on the Photo step.";
+  if (/401|unauthori[sz]ed|invalid.*token/i.test(raw)) return "Hugging Face did not accept the token. Check it on the Photo step, or remove it.";
   if (/(detect|find|no)\b.*\bface\b|\bface\b.*not (found|detected)/i.test(raw)) return "No clear face was found in the photo. Use a front-facing, well lit photo with one face.";
   return `The video model could not finish: ${raw.slice(0, 240).replace(/[.\s]+$/, "") || "unknown error"}.`;
 }
 
 /** Run SadTalker on one Space and resolve with the finished video's URL. */
-async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: File, onProgress: (p: Progress) => void): Promise<string> {
+async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: File, onProgress: (p: Progress) => void, token?: HfToken): Promise<string> {
   onProgress({ message: "Connecting to the video model." });
-  const client = await Client.connect(space.id, { events: ["data", "status", "log"] });
+  // With a token, Hugging Face counts the run against that free account's daily GPU time instead of the network's.
+  const client = await Client.connect(space.id, { events: ["data", "status", "log"], ...(token && { token }) });
   // Order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
   // The GFPGAN face enhancer is on: without it the 256 px face render looks blurry once pasted back into the photo.
   const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "full", true, true, 2, 256, 0]);
@@ -72,17 +78,17 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
 }
 
 /** Try each Space in turn; a face/photo problem is final, anything else moves to the backup Space. */
-export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: string, onProgress: (p: Progress) => void): Promise<string> {
+export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: string, onProgress: (p: Progress) => void, token?: HfToken): Promise<string> {
   const [photo, audio] = await Promise.all([toFile(photoDataUrl, "photo.jpg"), toFile(audioDataUrl, "voice.wav")]);
   const errors: string[] = [];
   for (const space of SPACES) {
     try {
-      return await runOnSpace(space, photo, audio, onProgress);
+      return await runOnSpace(space, photo, audio, onProgress, token);
     } catch (err) {
       const reason = explain(err);
       errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
-      if (/No clear face|GPU time for today/.test(reason)) break; // the backup Space would fail the same way
+      if (/No clear face|GPU time for today|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
       onProgress({ message: "The first video model did not finish. Trying the backup model." });
     }
   }

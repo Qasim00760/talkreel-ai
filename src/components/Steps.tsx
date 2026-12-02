@@ -37,7 +37,7 @@ export function TopicStep({ initial, onSubmit, busy, error }: { initial: string;
           Video topic
         </label>
         <input id="topic" className="text-input" autoFocus value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="For example: the new iPhone camera" maxLength={200} />
-        <p className="field-help">One short line is enough. The script will be about 30 to 60 seconds long.</p>
+        <p className="field-help">One short line is enough. The script will be about 30 to 40 seconds long.</p>
         {error && <p className="error-text">{error}</p>}
         <div className="actions">
           <button className="btn btn-primary" type="submit" disabled={busy || !ready}>
@@ -157,15 +157,22 @@ export function VoiceStep({
 export function PhotoStep({
   photo,
   error,
+  token,
+  tokenValid,
+  onTokenChange,
   onPhotoChange,
   onCreate,
 }: {
   photo: string;
   error: string;
+  token: string;
+  tokenValid: boolean;
+  onTokenChange: (t: string) => void;
   onPhotoChange: (file: File) => void;
   onCreate: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const tokenProblem = token.trim() !== "" && !tokenValid;
   return (
     <section className="work">
       <StepHeader title="Photo" text="Upload a clear photo of your face. The video will use this photo." />
@@ -191,9 +198,31 @@ export function PhotoStep({
           <li>Good light, with the face not covered</li>
         </ul>
 
+        <details className="token-box" open={token !== ""}>
+          <summary>More free video time (optional)</summary>
+          <p className="field-help">
+            Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day, enough for one or two videos. A free Hugging Face account gets more. Create a token with
+            Read access at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a> and paste it here.
+          </p>
+          <label className="field-label" htmlFor="hf-token">
+            Hugging Face token
+          </label>
+          <input
+            id="hf-token"
+            className="text-input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="hf_..."
+            value={token}
+            onChange={(e) => onTokenChange(e.target.value)}
+          />
+          <p className="field-help">{tokenProblem ? "This does not look like a Hugging Face token. It should start with hf_." : "Saved only in this browser and sent only to Hugging Face."}</p>
+        </details>
+
         {error && <p className="error-text">{error}</p>}
         <div className="actions">
-          <button className="btn btn-primary" onClick={onCreate} disabled={!photo}>
+          <button className="btn btn-primary" onClick={onCreate} disabled={!photo || tokenProblem}>
             Create video
           </button>
         </div>

@@ -4,15 +4,25 @@ import { PhotoStep, ScriptStep, TopicStep, VideoStep, VoiceStep } from "./compon
 import type { VoiceId } from "./lib/api";
 import { ApiError, generateScript, generateVoice } from "./lib/api";
 import { preparePhoto } from "./lib/photo";
-import { makeTalkingVideo } from "./lib/talkingVideo";
+import { isHfToken, makeTalkingVideo } from "./lib/talkingVideo";
 
 const DRAFT_KEY = "talkreel-topic";
+const TOKEN_KEY = "talkreel-hf-token";
 
-function savedTopic() {
+function load(key: string) {
   try {
-    return localStorage.getItem(DRAFT_KEY) ?? "";
+    return localStorage.getItem(key) ?? "";
   } catch {
     return "";
+  }
+}
+
+function save(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* storage can be unavailable; these are only conveniences */
   }
 }
 
@@ -30,6 +40,7 @@ export default function App() {
   const [voiceFallback, setVoiceFallback] = useState(false);
   const [voiceApproved, setVoiceApproved] = useState(false);
   const [photo, setPhoto] = useState("");
+  const [hfToken, setHfToken] = useState(() => load(TOKEN_KEY));
   const [progress, setProgress] = useState("");
   const [video, setVideo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,11 +68,7 @@ export default function App() {
   }
 
   async function handleTopic(t: string) {
-    try {
-      localStorage.setItem(DRAFT_KEY, t);
-    } catch {
-      /* storage can be unavailable; the topic is only a convenience */
-    }
+    save(DRAFT_KEY, t);
     setTopic(t);
     if (await writeScript(t)) go("script");
   }
@@ -96,7 +103,8 @@ export default function App() {
     go("video");
     try {
       // Exactly the approved voice clip and the uploaded photo; nothing is regenerated here.
-      setVideo(await makeTalkingVideo(photo, audio, (p) => setProgress(p.message)));
+      const token = hfToken.trim();
+      setVideo(await makeTalkingVideo(photo, audio, (p) => setProgress(p.message), isHfToken(token) ? token : undefined));
     } catch (err) {
       setError(message(err, "The video model returned an error."));
     }
@@ -130,7 +138,7 @@ export default function App() {
       <Sidebar stage={stage} done={done} onNew={startOver} />
 
       <main className="main">
-        {stage === "topic" && <TopicStep initial={topic || savedTopic()} onSubmit={handleTopic} busy={busy} error={error} />}
+        {stage === "topic" && <TopicStep initial={topic || load(DRAFT_KEY)} onSubmit={handleTopic} busy={busy} error={error} />}
         {stage === "script" && (
           <ScriptStep
             script={script}
@@ -160,7 +168,18 @@ export default function App() {
             }}
           />
         )}
-        {stage === "photo" && <PhotoStep photo={photo} error={error} onPhotoChange={handlePhoto} onCreate={handleCreateVideo} />}
+        {stage === "photo" && <PhotoStep
+            photo={photo}
+            error={error}
+            token={hfToken}
+            tokenValid={isHfToken(hfToken)}
+            onTokenChange={(t) => {
+              setHfToken(t);
+              save(TOKEN_KEY, t.trim());
+            }}
+            onPhotoChange={handlePhoto}
+            onCreate={handleCreateVideo}
+          />}
         {stage === "video" && <VideoStep progress={progress} output={video} error={error} onRetry={() => go("photo")} onRestart={startOver} />}
       </main>
 

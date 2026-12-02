@@ -452,6 +452,27 @@ button {
   line-height: 1.8;
 }
 
+.token-box {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.token-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.token-box .field-help {
+  margin: 8px 0 12px;
+  line-height: 1.55;
+}
+
+.token-box a {
+  color: var(--accent);
+}
+
 /* Video progress */
 
 .progress-card {

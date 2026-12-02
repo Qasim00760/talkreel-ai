@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // A fake Hugging Face Space: each test sets what a Space's job yields.
 const runs: Record<string, () => AsyncGenerator<unknown>> = {};
 const calls: { space: string; endpoint: string; data: unknown[] }[] = [];
+const connects: { space: string; opts: Record<string, unknown> }[] = [];
 
 vi.mock("@gradio/client", () => ({
   handle_file: (f: unknown) => f,
   Client: {
-    connect: async (space: string, _opts?: unknown) => ({
+    connect: async (space: string, opts: Record<string, unknown> = {}) => (connects.push({ space, opts }), {
       submit: (endpoint: string, data: unknown[]) => {
         calls.push({ space, endpoint, data });
         return runs[space]();
@@ -17,13 +18,14 @@ vi.mock("@gradio/client", () => ({
   },
 }));
 
-const { makeTalkingVideo, SPACES } = await import("../src/lib/talkingVideo");
+const { isHfToken, makeTalkingVideo, SPACES } = await import("../src/lib/talkingVideo");
 
 const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
 const VOICE = "data:audio/wav;base64,UklGRgAAAABXQVZF";
 
 beforeEach(() => {
   calls.length = 0;
+  connects.length = 0;
 });
 
 describe("free talking video (SadTalker on Hugging Face)", () => {
@@ -91,5 +93,33 @@ describe("error wording", () => {
       yield { type: "data", data: [{ url: "https://maxmind-sadtalker.hf.space/file=c.mp4" }] };
     };
     expect(await makeTalkingVideo(PHOTO, VOICE, () => {})).toMatch(/c\.mp4$/);
+  });
+});
+
+describe("Hugging Face token", () => {
+  const ok = async function* () {
+    yield { type: "data", data: [{ url: "https://x.hf.space/file=v.mp4" }] };
+  };
+
+  it("is sent to the Space only when one is given", async () => {
+    runs[SPACES[0].id] = ok;
+    await makeTalkingVideo(PHOTO, VOICE, () => {}, "hf_abcdefghijklmnopqrstuvwxyz");
+    expect(connects[0].opts.token).toBe("hf_abcdefghijklmnopqrstuvwxyz");
+    await makeTalkingVideo(PHOTO, VOICE, () => {});
+    expect(connects[1].opts).not.toHaveProperty("token");
+  });
+
+  it("recognises real-looking tokens only", () => {
+    expect(isHfToken("hf_abcdefghijklmnopqrstuvwxyz")).toBe(true);
+    expect(isHfToken("abc")).toBe(false);
+    expect(isHfToken("hf_short")).toBe(false);
+  });
+
+  it("stops and explains when Hugging Face rejects the token", async () => {
+    runs[SPACES[0].id] = async function* () {
+      yield { type: "status", stage: "error", message: "401 Unauthorized" };
+    };
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {}, "hf_abcdefghijklmnopqrstuvwxyz")).rejects.toThrow(/did not accept the token/);
+    expect(calls).toHaveLength(1);
   });
 });

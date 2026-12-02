@@ -40,7 +40,7 @@ export function createFallbackGenerator(providers, { cooldownMs = 60_000, now = 
 /** Use every provider that has a key, Gemini first. */
 export function createDefaultGenerator(env = process.env) {
   const providers = [];
-  if (env.GEMINI_API_KEY) providers.push(createGeminiGenerator({ apiKey: env.GEMINI_API_KEY }));
+  if (env.GEMINI_API_KEY) providers.push(createGeminiGenerator({ apiKey: env.GEMINI_API_KEY, timeoutMs: Number(env.GEMINI_TIMEOUT_MS) || 20_000 }));
   if (env.GROQ_API_KEY) providers.push(createGroqGenerator({ apiKey: env.GROQ_API_KEY }));
   if (!providers.length) {
     const missing = async () => {

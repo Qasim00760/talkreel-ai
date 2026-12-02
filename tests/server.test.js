@@ -50,6 +50,19 @@ describe("script writing", () => {
   });
 });
 
+describe("plain text clean-up", () => {
+  it("turns typographic dashes, quotes and spaces into plain characters", async () => {
+    const { plainText } = await import("../server/pipeline.js");
+    const raw = "Foldables felt like sci\u2011fi \u2013 now they\u2019re cheap. Supply chains matured \u2014 finally\u2026 \u201cReally.\u201d\u00a0Done \u2014.";
+    expect(plainText(raw)).toBe(`Foldables felt like sci-fi, now they're cheap. Supply chains matured, finally... "Really." Done.`);
+  });
+
+  it("is applied to every script the model returns", async () => {
+    const out = await writeScript({ topic: "a phone" }, fakeGenerate("It\u2019s here \u2014 and it\u2019s good. That is the whole story."));
+    expect(out).toBe("It's here, and it's good. That is the whole story.");
+  });
+});
+
 describe("audio helpers", () => {
   it("wraps PCM in a valid 16 kHz mono WAV header", () => {
     const wav = pcmToWav(Buffer.alloc(32000), 16000);
