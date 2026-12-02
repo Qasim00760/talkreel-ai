@@ -24,7 +24,7 @@ function explain(err) {
   const detail = String(err?.message ?? "").slice(0, 300);
   console.error("Replicate call failed", { status, detail });
   if (status === 401) return new ModelError("Replicate rejected the API token. Check REPLICATE_API_TOKEN.", 502);
-  if (status === 402) return new ModelError("Replicate needs billing set up (or the free credit is used up) on this account.", 402);
+  if (status === 402) return new ModelError("Replicate has no credit on this account. Buy prepaid credit at replicate.com/account/billing (a card alone is not enough).", 402);
   if (status === 429) return new ModelError("Replicate is rate limiting this account. Wait a minute and try again.", 429);
   if (status === 404 || status === 422) return new ModelError(`Replicate could not run SadTalker (${status}). ${detail}`, 502);
   return new ModelError("Could not reach Replicate. Try again in a moment.", 503);

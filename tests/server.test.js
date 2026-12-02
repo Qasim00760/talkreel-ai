@@ -165,7 +165,7 @@ describe("Replicate / SadTalker", () => {
     const failed = { predictions: { get: async () => ({ status: "failed", error: "No face detected" }) } };
     await expect(createReplicateClient({ client: failed }).checkStatus("p1abcdefghij")).rejects.toThrow(/No face detected/);
     const unpaid = { predictions: { create: async () => Promise.reject(Object.assign(new Error("Payment required"), { response: { status: 402 } })) } };
-    await expect(createReplicateClient({ client: unpaid }).submit({ photo: JPG, audio: WAV })).rejects.toThrow(/billing/);
+    await expect(createReplicateClient({ client: unpaid }).submit({ photo: JPG, audio: WAV })).rejects.toThrow(/prepaid credit/);
   });
 
   it("only returns the output once the run has succeeded", async () => {
