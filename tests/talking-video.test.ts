@@ -68,7 +68,14 @@ describe("free talking video (SadTalker on Hugging Face)", () => {
     runs[SPACES[0].id] = async function* () {
       yield { type: "status", stage: "error", message: "You have exceeded your free GPU quota (60s requested vs. 12s left)." };
     };
-    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/free GPU time/);
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/free GPU time.*24 hours/);
+  });
+
+  it("shows how long until the free GPU time frees up when Hugging Face says so", async () => {
+    runs[SPACES[0].id] = async function* () {
+      yield { type: "status", stage: "error", message: "You have exceeded your GPU quota (60s requested vs. 0s left). Try again in 2:10:33" };
+    };
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/frees up again in 2:10:33/);
   });
 });
 
