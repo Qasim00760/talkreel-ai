@@ -37,7 +37,12 @@ function videoUrl(data: unknown): string | null {
 /** Turn Gradio's error into something a person can act on. */
 function explain(err: unknown): string {
   const raw = (err as { message?: string })?.message ?? (typeof err === "string" ? err : JSON.stringify(err));
-  if (/quota|exceeded your (free )?GPU/i.test(raw)) return "The free GPU time for today is used up. Try again tomorrow, from another network, or add a free Hugging Face token on the Photo step.";
+  if (/quota|exceeded your (free )?GPU/i.test(raw)) {
+    // Hugging Face says how long until the quota frees up, e.g. "Try again in 2:10:33". Show it.
+    const wait = /try again in ([\d:]+)/i.exec(raw)?.[1];
+    const when = wait ? `It frees up again in ${wait} (hours:minutes:seconds).` : "It frees up 24 hours after the first video of the day.";
+    return `The free GPU time for today is used up. ${when} You can also try from another network, or add a free Hugging Face token on the Photo step.`;
+  }
   if (/401|unauthori[sz]ed|invalid.*token/i.test(raw)) return "Hugging Face did not accept the token. Check it on the Photo step, or remove it.";
   if (/(detect|find|no)\b.*\bface\b|\bface\b.*not (found|detected)/i.test(raw)) return "No clear face was found in the photo. Use a front-facing, well lit photo with one face.";
   return `The video model could not finish: ${raw.slice(0, 240).replace(/[.\s]+$/, "") || "unknown error"}.`;
