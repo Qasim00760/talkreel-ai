@@ -37,6 +37,9 @@ function videoUrl(data: unknown): string | null {
 /** Turn Gradio's error into something a person can act on. */
 function explain(err: unknown): string {
   const raw = (err as { message?: string })?.message ?? (typeof err === "string" ? err : JSON.stringify(err));
+  if (/GPU task aborted/i.test(raw)) {
+    return "The free GPU time ran out while the video was being made. Add a free Hugging Face token on the Photo step for more time, or try a shorter script.";
+  }
   if (/quota|exceeded your (free )?GPU/i.test(raw)) {
     // Hugging Face says how long until the quota frees up, e.g. "Try again in 2:10:33". Show it.
     const wait = /try again in ([\d:]+)/i.exec(raw)?.[1];
@@ -54,8 +57,10 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
   // With a token, Hugging Face counts the run against that free account's daily GPU time instead of the network's.
   const client = await Client.connect(space.id, { events: ["data", "status", "log"], ...(token && { token }) });
   // Order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
-  // The GFPGAN face enhancer is on: without it the 256 px face render looks blurry once pasted back into the photo.
-  const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "full", true, true, 2, 256, 0]);
+  // "crop" animates only the face region and returns it as the whole frame: the fastest setting, and sharper than a
+  // 256 px face pasted back into the full photo. The face enhancer stays off: with "full" mode it pushed a 30 s clip past
+  // the 2 minutes of free GPU time a day and Hugging Face aborted the run.
+  const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "crop", false, false, 2, 256, 0]);
   let lastNote = ""; // the Space's own last warning or status text, shown if it ends without a video
   try {
     for await (const msg of job) {
@@ -93,7 +98,7 @@ export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: strin
       const reason = explain(err);
       errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
-      if (/No clear face|GPU time for today|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
+      if (/No clear face|GPU time for today|GPU time ran out|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
       onProgress({ message: "The first video model did not finish. Trying the backup model." });
     }
   }

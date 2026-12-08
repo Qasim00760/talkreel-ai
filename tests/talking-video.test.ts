@@ -41,7 +41,7 @@ describe("free talking video (SadTalker on Hugging Face)", () => {
     expect(calls[0]).toMatchObject({ space: "UnitedK/my-sadtalker", endpoint: "/generate_video" });
     expect(photo.name).toBe("photo.jpg");
     expect(voice.name).toBe("voice.wav");
-    expect([preprocess, still, enhancer, batch, size, pose]).toEqual(["full", true, true, 2, 256, 0]);
+    expect([preprocess, still, enhancer, batch, size, pose]).toEqual(["crop", false, false, 2, 256, 0]);
     expect(progress.some((m) => m.includes("position 2"))).toBe(true);
   });
 
@@ -80,6 +80,14 @@ describe("free talking video (SadTalker on Hugging Face)", () => {
 });
 
 describe("error wording", () => {
+  it("explains an aborted GPU run and does not waste the backup Space on it", async () => {
+    runs[SPACES[0].id] = async function* () {
+      yield { type: "status", stage: "error", message: "GPU task aborted" };
+    };
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/ran out while the video was being made/);
+    expect(calls).toHaveLength(1);
+  });
+
   it("reports the Space's own last message when it ends without a video, and tries the backup", async () => {
     runs[SPACES[0].id] = async function* () {
       yield { type: "log", log: "ZeroGPU worker error", level: "warning" };
