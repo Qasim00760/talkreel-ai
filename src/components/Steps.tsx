@@ -198,10 +198,10 @@ export function PhotoStep({
           <li>Good light, with the face not covered</li>
         </ul>
 
-        <details className="token-box" open={token !== ""}>
-          <summary>More free video time (optional)</summary>
+        <details className="token-box" open>
+          <summary>Hugging Face token (recommended)</summary>
           <p className="field-help">
-            Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day, enough for one or two videos. A free Hugging Face account gets more. Create a token with
+            Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day, which a single video can use up. A free Hugging Face account gets more. Create a token with
             Read access at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a> and paste it here.
           </p>
           <label className="field-label" htmlFor="hf-token">
