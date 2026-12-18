@@ -320,3 +320,36 @@ describe("talking video on the server", async () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("free Fish Audio voice on OpenRouter", async () => {
+  const { createFishTts, FISH_VOICES, DEFAULT_FISH_MODEL } = await import("../server/fish-tts.js");
+  const mp3 = (status = 200) =>
+    new Response(status === 200 ? new Uint8Array(2000).fill(7) : JSON.stringify({ error: { message: "bad voice" } }), {
+      status,
+      headers: { "content-type": status === 200 ? "audio/mpeg" : "application/json" },
+    });
+
+  it("asks OpenRouter for an MP3 with the matching Fish voice", async () => {
+    const calls = [];
+    const fetchImpl = async (url, init) => (calls.push({ url, body: JSON.parse(init.body), auth: init.headers.Authorization }), mp3());
+    const audio = await createFishTts({ apiKey: "k", fetchImpl }).textToSpeech("Hello there.", "male");
+    expect(audio.startsWith("data:audio/mpeg;base64,")).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://openrouter.ai/api/v1/audio/speech");
+    expect(calls[0].auth).toBe("Bearer k");
+    expect(calls[0].body).toMatchObject({ model: DEFAULT_FISH_MODEL, input: "Hello there.", response_format: "mp3", voice: FISH_VOICES.male });
+  });
+
+  it("tries Fish's default voice when the voice id is refused", async () => {
+    const bodies = [];
+    const fetchImpl = async (_u, init) => (bodies.push(JSON.parse(init.body)), bodies.length === 1 ? mp3(400) : mp3());
+    await createFishTts({ apiKey: "k", fetchImpl }).textToSpeech("Hello there.", "deep");
+    expect(bodies[0].voice).toBe(FISH_VOICES.deep);
+    expect(bodies[1].voice).toBeUndefined();
+  });
+
+  it("explains a failure so the next voice can take over", async () => {
+    const fetchImpl = async () => new Response("{}", { status: 503 });
+    await expect(createFishTts({ apiKey: "k", fetchImpl }).textToSpeech("Hello there.")).rejects.toThrow(/Fish Audio/);
+  });
+});

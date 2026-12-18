@@ -8,7 +8,7 @@ Turn one topic and one photo into a short talking-head video, with no camera, mi
 
 1. **Topic → script.** You type a topic. Gemini (with Groq as an automatic backup when Gemini is out of quota or busy) writes a short, spoken-style script that sounds like a reviewer talking, not a list of facts.
 2. **Approve or retry the script.** If you ask for a new one, the model is told not to repeat the draft you rejected.
-3. **Script → voice.** Once you approve the script, pick a voice and ElevenLabs turns it into an audio clip. If ElevenLabs refuses (free limit reached, or a plan restriction), Gemini text-to-speech speaks it instead, and if that fails too the free Microsoft Edge voices do; the screen says which one did and why. Listen before moving on.
+3. **Script → voice.** Once you approve the script, pick a voice and ElevenLabs turns it into an audio clip. If ElevenLabs refuses (free limit reached, or a plan restriction), the free Fish Audio S3 Pro voice on OpenRouter speaks it instead (when OPENROUTER_API_KEY is set), then Gemini text-to-speech, and last the free Microsoft Edge voices; the screen says which one did and why. Listen before moving on.
 4. **Approve or retry the voice**, same pattern as the script.
 5. **Photo → talking video.** Upload a clear photo of your face and pick the video model: **MoDA (fast)**, the default, or **SadTalker**. The approved photo and voice clip go to that model running free on Hugging Face Spaces, which animates the photo's mouth and head to match the audio.
 6. **Watch and download** the finished video.
@@ -24,7 +24,7 @@ The brief's one hard rule is that the person stays in control at every step: not
 - **Frontend:** React + TypeScript (Vite)
 - **Backend:** Node.js + Express, deployed as a single Vercel project (static site + serverless functions)
 - **Script:** DeepSeek V4.1 Flash on OpenRouter's free tier when `OPENROUTER_API_KEY` is set, then Google Gemini (`@google/genai`), then Groq as automatic fallbacks. It is the same two-provider pattern used in the other Generative AI projects in this portfolio, with structured JSON output and a 60-second cooldown on whichever provider last hit its quota
-- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS and then the free Microsoft Edge Read Aloud voices (no key needed, MP3 converted to WAV in the browser) as automatic backups. ElevenLabs and Gemini return raw PCM that the server wraps as a 16 kHz WAV, because SadTalker reads WAV, not MP3
+- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with the free Fish Audio S3 Pro voice (OpenRouter), Gemini TTS and then the free Microsoft Edge Read Aloud voices (no key needed, MP3 converted to WAV in the browser) as automatic backups. ElevenLabs and Gemini return raw PCM that the server wraps as a 16 kHz WAV, because SadTalker reads WAV, not MP3
 - **Talking photo:** [MoDA](https://arxiv.org/abs/2507.03256) (fast version, default) or [SadTalker](https://github.com/OpenTalker/SadTalker) on free Hugging Face Spaces (ZeroGPU), called from the browser with `@gradio/client`. No GPU, model weights or paid API needed; the free GPU quota counts per visitor
 - **Testing:** Vitest + Supertest, with the AI/voice/video providers mocked so tests run without real API calls
 

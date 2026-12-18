@@ -1,10 +1,12 @@
 import { createElevenLabsClient } from "./elevenlabs.js";
 import { createEdgeTts } from "./edge-tts.js";
+import { createFishTts } from "./fish-tts.js";
 import { createGeminiTts } from "./gemini-tts.js";
 import { ModelError } from "./gemini.js";
 
 /**
- * Voice chain: ElevenLabs first (the tool the brief names), then Gemini TTS, then the free Microsoft Edge voices.
+ * Voice chain: ElevenLabs first (the tool the brief names), then the free Fish Audio voice on OpenRouter,
+ * then Gemini TTS, then the free Microsoft Edge voices.
  * Returns which provider spoke, and why the backup was needed, so the screen can say so.
  */
 export function createVoiceChain(providers) {
@@ -29,6 +31,7 @@ export function createVoiceChain(providers) {
 export function createDefaultVoiceChain(env = process.env) {
   const providers = [];
   if (env.ELEVENLABS_API_KEY) providers.push(createElevenLabsClient({ apiKey: env.ELEVENLABS_API_KEY }));
+  if (env.OPENROUTER_API_KEY && env.FISH_TTS !== "off") providers.push(createFishTts({ apiKey: env.OPENROUTER_API_KEY, model: env.FISH_TTS_MODEL || undefined }));
   if (env.GEMINI_API_KEY) providers.push(createGeminiTts({ apiKey: env.GEMINI_API_KEY }));
   if (env.EDGE_TTS !== "off") providers.push(createEdgeTts()); // needs no key; EDGE_TTS=off turns it off
   return createVoiceChain(providers);
