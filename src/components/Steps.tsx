@@ -217,7 +217,7 @@ export function PhotoStep({
         <details className="token-box" open>
           <summary>Hugging Face token (recommended)</summary>
           <p className="field-help">
-            Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day, which a single video can use up. A free Hugging Face account gets more. Create a token with
+            Without an account, Hugging Face gives each network 2 minutes of free GPU time a day. MoDA asks for 3 minutes per video, so it needs a token; a free Hugging Face account gets 5 minutes a day. Create a token with
             Read access at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a> and paste it here.
           </p>
           <label className="field-label" htmlFor="hf-token">

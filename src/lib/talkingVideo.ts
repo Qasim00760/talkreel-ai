@@ -26,8 +26,8 @@ const modaInputs = (photo: File, audio: File) => [handle_file(photo), handle_fil
 export const MODELS = {
   moda: {
     label: "MoDA (fast)",
-    description: "Newer model. Moves the whole head and face, and usually finishes in under a minute.",
-    wait: "This usually takes under a minute.",
+    description: "Newer model. Moves the whole head and face. Needs a free Hugging Face token.",
+    wait: "This usually takes about a minute.",
     spaces: [
       { id: "multimodalart/MoDA-fast-talking-head", endpoint: "/generate_motion", inputs: modaInputs },
       { id: "zarroug/MoDA-fast-talking-head", endpoint: "/generate_motion", inputs: modaInputs },
@@ -35,7 +35,7 @@ export const MODELS = {
   },
   sadtalker: {
     label: "SadTalker",
-    description: "The earlier model. Animates a close crop of the face.",
+    description: "The earlier model. Animates a close crop of the face. Works without a token.",
     wait: "This usually takes 1 to 3 minutes.",
     spaces: [
       { id: "UnitedK/my-sadtalker", endpoint: "/generate_video", inputs: sadTalkerInputs },
@@ -80,8 +80,14 @@ function explain(err: unknown): string {
     return "The free GPU time ran out while the video was being made. Add a free Hugging Face token on the Photo step for more time, or try a shorter script.";
   }
   if (/quota|exceeded your (free )?GPU/i.test(raw)) {
-    // Hugging Face says how long until the quota frees up, e.g. "Try again in 2:10:33". Show it.
+    // e.g. "You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00".
+    const [, asked, left] = /\((\d+)s requested vs\. (\d+)s left\)/i.exec(raw) ?? [];
+    // Hugging Face says how long until the quota frees up, e.g. "Try again in 2:10:33". "0:00:00" means the request
+    // is simply bigger than the whole allowance (no account: 2 minutes a day), so waiting will not help.
     const wait = /try again in ([\d:]+)/i.exec(raw)?.[1];
+    if (asked && wait && /^[0:]+$/.test(wait)) {
+      return `This model asks Hugging Face for ${asked} seconds of GPU time per video, and ${left} seconds are available without an account. Add a free Hugging Face token on the Photo step (a free account gets 5 minutes a day), or choose SadTalker.`;
+    }
     const when = wait ? `It frees up again in ${wait} (hours:minutes:seconds).` : "It frees up 24 hours after the first video of the day.";
     return `The free GPU time for today is used up. ${when} You can also try from another network, or add a free Hugging Face token on the Photo step.`;
   }
@@ -140,7 +146,7 @@ export async function makeTalkingVideo(
       const reason = explain(err);
       errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
-      if (/No clear face|GPU time for today|GPU time ran out|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
+      if (/No clear face|GPU time for today|GPU time ran out|seconds of GPU time per video|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
       onProgress({ message: `The first ${MODELS[model].label} server did not finish. Trying the backup server.` });
     }
   }

@@ -156,7 +156,7 @@ describe("MoDA (fast), the default model", () => {
     const [photo, voice, emotion, cfg] = calls[0].data as [File, File, string, number];
     expect([photo.name, voice.name, emotion, cfg]).toEqual(["photo.jpg", "voice.wav", "None", 1.2]);
     expect(calls[0].data).toHaveLength(4);
-    expect(progress.some((m) => m.includes("under a minute"))).toBe(true);
+    expect(progress.some((m) => m.includes("about a minute"))).toBe(true);
   });
 
   it("moves to the backup MoDA Space, never to SadTalker", async () => {
@@ -168,5 +168,17 @@ describe("MoDA (fast), the default model", () => {
     };
     expect(await run(PHOTO, VOICE, () => {}, undefined, "moda")).toMatch(/final_b\.mp4$/);
     expect(calls.map((c) => c.space)).toEqual([main.id, backup.id]);
+  });
+});
+
+describe("MoDA without a token", () => {
+  it("explains that the request is bigger than the free allowance instead of saying to wait 0:00:00", async () => {
+    runs[MODELS.moda.spaces[0].id] = async function* () {
+      yield { type: "status", stage: "error", message: "You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00" };
+    };
+    const err = await run(PHOTO, VOICE, () => {}).catch((e: Error) => e.message);
+    expect(err).toMatch(/180 seconds.*Hugging Face token.*SadTalker/);
+    expect(err).not.toMatch(/0:00:00/);
+    expect(calls).toHaveLength(1); // the backup Space would be refused the same way
   });
 });
