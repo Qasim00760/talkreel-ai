@@ -4,10 +4,11 @@ import { PhotoStep, ScriptStep, TopicStep, VideoStep, VoiceStep } from "./compon
 import type { VoiceId } from "./lib/api";
 import { ApiError, generateScript, generateVoice } from "./lib/api";
 import { preparePhoto } from "./lib/photo";
-import { isHfToken, makeTalkingVideo } from "./lib/talkingVideo";
+import { DEFAULT_MODEL, isHfToken, isModelId, makeTalkingVideo, type ModelId } from "./lib/talkingVideo";
 
 const DRAFT_KEY = "talkreel-topic";
 const TOKEN_KEY = "talkreel-hf-token";
+const MODEL_KEY = "talkreel-video-model";
 
 function load(key: string) {
   try {
@@ -41,6 +42,10 @@ export default function App() {
   const [voiceApproved, setVoiceApproved] = useState(false);
   const [photo, setPhoto] = useState("");
   const [hfToken, setHfToken] = useState(() => load(TOKEN_KEY));
+  const [model, setModel] = useState<ModelId>(() => {
+    const saved = load(MODEL_KEY);
+    return isModelId(saved) ? saved : DEFAULT_MODEL;
+  });
   const [progress, setProgress] = useState("");
   const [video, setVideo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +109,7 @@ export default function App() {
     try {
       // Exactly the approved voice clip and the uploaded photo; nothing is regenerated here.
       const token = hfToken.trim();
-      setVideo(await makeTalkingVideo(photo, audio, (p) => setProgress(p.message), isHfToken(token) ? token : undefined));
+      setVideo(await makeTalkingVideo(photo, audio, (p) => setProgress(p.message), isHfToken(token) ? token : undefined, model));
     } catch (err) {
       setError(message(err, "The video model returned an error."));
     }
@@ -171,6 +176,11 @@ export default function App() {
         {stage === "photo" && <PhotoStep
             photo={photo}
             error={error}
+            model={model}
+            onModelChange={(m) => {
+              setModel(m);
+              save(MODEL_KEY, m);
+            }}
             token={hfToken}
             tokenValid={isHfToken(hfToken)}
             onTokenChange={(t) => {
@@ -180,7 +190,7 @@ export default function App() {
             onPhotoChange={handlePhoto}
             onCreate={handleCreateVideo}
           />}
-        {stage === "video" && <VideoStep progress={progress} output={video} error={error} onRetry={() => go("photo")} onRestart={startOver} />}
+        {stage === "video" && <VideoStep model={model} progress={progress} output={video} error={error} onRetry={() => go("photo")} onRestart={startOver} />}
       </main>
 
       <PreviewPanel topic={topic} script={script} scriptApproved={scriptApproved} audio={audio} voiceApproved={voiceApproved} photo={photo} video={video} />

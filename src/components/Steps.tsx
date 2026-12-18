@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { VoiceId } from "../lib/api";
 import { downloadVideo, VOICES } from "../lib/api";
+import { MODEL_IDS, MODELS, type ModelId } from "../lib/talkingVideo";
 
 /** Average speaking pace, used to estimate video length from the script. */
 const WORDS_PER_MINUTE = 150;
@@ -157,6 +158,8 @@ export function VoiceStep({
 export function PhotoStep({
   photo,
   error,
+  model,
+  onModelChange,
   token,
   tokenValid,
   onTokenChange,
@@ -165,6 +168,8 @@ export function PhotoStep({
 }: {
   photo: string;
   error: string;
+  model: ModelId;
+  onModelChange: (m: ModelId) => void;
   token: string;
   tokenValid: boolean;
   onTokenChange: (t: string) => void;
@@ -197,6 +202,17 @@ export function PhotoStep({
           <li>Only one person in the photo</li>
           <li>Good light, with the face not covered</li>
         </ul>
+
+        <span className="field-label">Video model</span>
+        <div className="voice-list" role="radiogroup" aria-label="Video model">
+          {MODEL_IDS.map((id) => (
+            <label key={id} className={`voice-option ${model === id ? "selected" : ""}`}>
+              <input type="radio" name="video-model" checked={model === id} onChange={() => onModelChange(id)} />
+              <span className="voice-name">{MODELS[id].label}</span>
+              <span className="voice-desc">{MODELS[id].description}</span>
+            </label>
+          ))}
+        </div>
 
         <details className="token-box" open>
           <summary>Hugging Face token (recommended)</summary>
@@ -232,12 +248,14 @@ export function PhotoStep({
 }
 
 export function VideoStep({
+  model,
   progress,
   output,
   error,
   onRetry,
   onRestart,
 }: {
+  model: ModelId;
   progress: string;
   output: string | null;
   error: string;
@@ -265,7 +283,7 @@ export function VideoStep({
   if (output) {
     return (
       <section className="work">
-        <StepHeader title="Video ready" text="Watch the video in the preview, then download it." />
+        <StepHeader title="Video ready" text={`Made with ${MODELS[model].label}. Watch it in the preview, then download it.`} />
         <div className="card">
           <div className="actions actions-start">
             <button className="btn btn-primary" onClick={() => downloadVideo(output)}>
@@ -281,7 +299,7 @@ export function VideoStep({
   }
   return (
     <section className="work">
-      <StepHeader title="Creating video" text="This usually takes 1 to 3 minutes. Keep this page open." />
+      <StepHeader title="Creating video" text={`${MODELS[model].label}: ${MODELS[model].wait.toLowerCase()} Keep this page open.`} />
       <div className="card progress-card">
         <span className="spinner" aria-hidden="true" />
         <p aria-live="polite">{progress}</p>

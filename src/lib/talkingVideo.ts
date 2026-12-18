@@ -1,17 +1,56 @@
 import { Client, handle_file } from "@gradio/client";
 
 /**
- * Free talking-photo generation: SadTalker running on Hugging Face Spaces (ZeroGPU).
+ * Free talking-photo generation on Hugging Face Spaces (ZeroGPU). Two models are offered:
  *
- * The browser calls the Space directly instead of going through our server, because a run takes
- * one to several minutes (longer than a hosting request should stay open) and the free GPU quota
- * is counted per visitor. Both Spaces below take the same 8 inputs in the same order (checked
- * against each Space's /gradio_api/info); the second is used if the first is down or busy.
+ * - MoDA (fast): "MoDA: Multi-modal Diffusion Architecture for Talking Head Generation" (arXiv 2507.03256),
+ *   the fast demo with smoothing turned off. It animates the whole photo, not only a cropped face.
+ * - SadTalker: the model the app used first. Kept as an option for comparison.
+ *
+ * The browser calls the Space directly instead of going through our server, because a run can take minutes
+ * (longer than a hosting request should stay open) and the free GPU quota is counted per visitor. Each model
+ * lists its Spaces in order; the next one is used if the first is down or busy. Input order was checked
+ * against each Space's app.py.
  */
-export const SPACES = [
-  { id: "UnitedK/my-sadtalker", endpoint: "/generate_video" },
-  { id: "MaxMind/SadTalker", endpoint: "/generate" },
-];
+type Space = { id: string; endpoint: string; inputs: (photo: File, audio: File) => unknown[] };
+
+// SadTalker order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
+// "crop" animates only the face region and returns it as the whole frame: the fastest setting, and sharper than a
+// 256 px face pasted back into the full photo. The face enhancer stays off: with "full" mode it pushed a 30 s clip past
+// the 2 minutes of free GPU time a day and Hugging Face aborted the run.
+const sadTalkerInputs = (photo: File, audio: File) => [handle_file(photo), handle_file(audio), "crop", false, false, 2, 256, 0];
+
+// MoDA order: image, audio, emotion, CFG scale. "None" keeps the face neutral; 1.2 is the Space's own default.
+const modaInputs = (photo: File, audio: File) => [handle_file(photo), handle_file(audio), "None", 1.2];
+
+export const MODELS = {
+  moda: {
+    label: "MoDA (fast)",
+    description: "Newer model. Moves the whole head and face, and usually finishes in under a minute.",
+    wait: "This usually takes under a minute.",
+    spaces: [
+      { id: "multimodalart/MoDA-fast-talking-head", endpoint: "/generate_motion", inputs: modaInputs },
+      { id: "zarroug/MoDA-fast-talking-head", endpoint: "/generate_motion", inputs: modaInputs },
+    ] as Space[],
+  },
+  sadtalker: {
+    label: "SadTalker",
+    description: "The earlier model. Animates a close crop of the face.",
+    wait: "This usually takes 1 to 3 minutes.",
+    spaces: [
+      { id: "UnitedK/my-sadtalker", endpoint: "/generate_video", inputs: sadTalkerInputs },
+      { id: "MaxMind/SadTalker", endpoint: "/generate", inputs: sadTalkerInputs },
+    ] as Space[],
+  },
+} as const;
+
+export type ModelId = keyof typeof MODELS;
+export const MODEL_IDS = Object.keys(MODELS) as ModelId[];
+export const DEFAULT_MODEL: ModelId = "moda";
+export const isModelId = (v: string): v is ModelId => v in MODELS;
+
+/** SadTalker's Spaces, kept under the old name. */
+export const SPACES = MODELS.sadtalker.spaces;
 
 export type Progress = { message: string };
 export type HfToken = `hf_${string}`;
@@ -51,16 +90,12 @@ function explain(err: unknown): string {
   return `The video model could not finish: ${raw.slice(0, 240).replace(/[.\s]+$/, "") || "unknown error"}.`;
 }
 
-/** Run SadTalker on one Space and resolve with the finished video's URL. */
-async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: File, onProgress: (p: Progress) => void, token?: HfToken): Promise<string> {
+/** Run one Space and resolve with the finished video's URL. */
+async function runOnSpace(space: Space, wait: string, photo: File, audio: File, onProgress: (p: Progress) => void, token?: HfToken): Promise<string> {
   onProgress({ message: "Connecting to the video model." });
   // With a token, Hugging Face counts the run against that free account's daily GPU time instead of the network's.
   const client = await Client.connect(space.id, { events: ["data", "status", "log"], ...(token && { token }) });
-  // Order: image, audio, preprocess, still mode, face enhancer, batch size, resolution, pose style.
-  // "crop" animates only the face region and returns it as the whole frame: the fastest setting, and sharper than a
-  // 256 px face pasted back into the full photo. The face enhancer stays off: with "full" mode it pushed a 30 s clip past
-  // the 2 minutes of free GPU time a day and Hugging Face aborted the run.
-  const job = client.submit(space.endpoint, [handle_file(photo), handle_file(audio), "crop", false, false, 2, 256, 0]);
+  const job = client.submit(space.endpoint, space.inputs(photo, audio));
   let lastNote = ""; // the Space's own last warning or status text, shown if it ends without a video
   try {
     for await (const msg of job) {
@@ -71,13 +106,13 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
         if (msg.stage === "pending" && msg.queue && typeof msg.position === "number") {
           onProgress({ message: `In the queue: position ${msg.position + 1}${msg.eta ? `, about ${Math.ceil(msg.eta)} seconds` : ""}.` });
         } else if (msg.stage === "generating" || msg.stage === "pending") {
-          onProgress({ message: "Making the video. This usually takes 1 to 3 minutes." });
+          onProgress({ message: `Making the video. ${wait}` });
         }
       }
       if (msg.type === "data") {
         const url = videoUrl(msg.data);
         if (url) return url;
-        // SadTalker returns nothing when it cannot use the photo (usually no face found) or the GPU run was cut off.
+        // The models return nothing when they cannot use the photo (usually no face found) or the GPU run was cut off.
         throw new Error(lastNote || "no video returned (the face may not have been found, or the free GPU time ran out)");
       }
     }
@@ -87,19 +122,26 @@ async function runOnSpace(space: (typeof SPACES)[number], photo: File, audio: Fi
   throw new Error(lastNote || "no video returned (the free GPU time may have run out)");
 }
 
-/** Try each Space in turn; a face/photo problem is final, anything else moves to the backup Space. */
-export async function makeTalkingVideo(photoDataUrl: string, audioDataUrl: string, onProgress: (p: Progress) => void, token?: HfToken): Promise<string> {
+/** Try the chosen model's Spaces in turn; a face/photo problem is final, anything else moves to the backup Space. */
+export async function makeTalkingVideo(
+  photoDataUrl: string,
+  audioDataUrl: string,
+  onProgress: (p: Progress) => void,
+  token?: HfToken,
+  model: ModelId = DEFAULT_MODEL,
+): Promise<string> {
   const [photo, audio] = await Promise.all([toFile(photoDataUrl, "photo.jpg"), toFile(audioDataUrl, "voice.wav")]);
+  const { spaces, wait } = MODELS[model];
   const errors: string[] = [];
-  for (const space of SPACES) {
+  for (const space of spaces) {
     try {
-      return await runOnSpace(space, photo, audio, onProgress, token);
+      return await runOnSpace(space, wait, photo, audio, onProgress, token);
     } catch (err) {
       const reason = explain(err);
       errors.push(reason);
       console.warn("Talking-video Space failed", space.id, err);
       if (/No clear face|GPU time for today|GPU time ran out|did not accept the token/.test(reason)) break; // the backup Space would fail the same way
-      onProgress({ message: "The first video model did not finish. Trying the backup model." });
+      onProgress({ message: `The first ${MODELS[model].label} server did not finish. Trying the backup server.` });
     }
   }
   // Show each Space's reason so a failure can be diagnosed instead of guessed at.

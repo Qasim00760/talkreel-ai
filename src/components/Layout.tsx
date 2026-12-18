@@ -48,7 +48,7 @@ export function Sidebar({ stage, done, onNew }: { stage: Stage; done: Record<Sta
           <dt>Voice</dt>
           <dd>ElevenLabs</dd>
           <dt>Video</dt>
-          <dd>SadTalker</dd>
+          <dd>MoDA, SadTalker</dd>
         </dl>
       </div>
     </aside>

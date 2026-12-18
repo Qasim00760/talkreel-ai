@@ -1,4 +1,4 @@
-/** Downscale (keeping aspect ratio) so SadTalker gets a reasonably sized, clearly-lit face photo. */
+/** Downscale (keeping aspect ratio) so the video model gets a reasonably sized, clearly-lit face photo. */
 export async function preparePhoto(file: File, maxSide = 900): Promise<string> {
   if (!file.type.startsWith("image/")) throw new Error("Choose an image file (JPG or PNG).");
   if (file.size > 10 * 1024 * 1024) throw new Error("The photo is larger than 10 MB. Choose a smaller one.");

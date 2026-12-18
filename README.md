@@ -10,10 +10,10 @@ Turn one topic and one photo into a short talking-head video, with no camera, mi
 2. **Approve or retry the script.** If you ask for a new one, the model is told not to repeat the draft you rejected.
 3. **Script → voice.** Once you approve the script, pick a voice and ElevenLabs turns it into an audio clip. If ElevenLabs refuses (free limit reached, or a plan restriction), Gemini text-to-speech speaks it instead, and the screen says which one did and why. Listen before moving on.
 4. **Approve or retry the voice**, same pattern as the script.
-5. **Photo → talking video.** Upload a clear photo of your face. The approved photo and voice clip go to SadTalker running free on Hugging Face Spaces, which animates the photo's mouth and head to match the audio.
+5. **Photo → talking video.** Upload a clear photo of your face and pick the video model: **MoDA (fast)**, the default, or **SadTalker**. The approved photo and voice clip go to that model running free on Hugging Face Spaces, which animates the photo's mouth and head to match the audio.
 6. **Watch and download** the finished video.
 
-Generation takes one to several minutes on the free GPU, so the browser talks to the Hugging Face Space directly (with the official `@gradio/client`) instead of through a serverless function that would time out. The screen shows the queue position while it waits, and a second SadTalker Space is used if the first is down or busy. Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day; pasting a free Hugging Face token on the Photo step uses that account's larger daily allowance instead. The token stays in the browser and is sent only to Hugging Face.
+Generation takes under a minute with MoDA and one to several minutes with SadTalker on the free GPU, so the browser talks to the Hugging Face Space directly (with the official `@gradio/client`) instead of through a serverless function that would time out. The screen shows the queue position while it waits, and a second Space for the same model is used if the first is down or busy. Without an account, Hugging Face gives each network about 2 minutes of free GPU time a day; pasting a free Hugging Face token on the Photo step uses that account's larger daily allowance instead. The token stays in the browser and is sent only to Hugging Face.
 
 ## Why this shape
 
@@ -24,8 +24,8 @@ The brief's one hard rule is that the person stays in control at every step: not
 - **Frontend:** React + TypeScript (Vite)
 - **Backend:** Node.js + Express, deployed as a single Vercel project (static site + serverless functions)
 - **Script:** Google Gemini (`@google/genai`), with Groq as an automatic fallback. It is the same two-provider pattern used in the other Generative AI projects in this portfolio, with structured JSON output and a 60-second cooldown on whichever provider last hit its quota
-- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS as an automatic backup. Both return raw PCM that the server wraps as a 16 kHz WAV, because SadTalker reads WAV, not MP3
-- **Talking photo:** [SadTalker](https://github.com/OpenTalker/SadTalker) on free Hugging Face Spaces (ZeroGPU), called from the browser with `@gradio/client`. No GPU, model weights or paid API needed; the free GPU quota counts per visitor
+- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS as an automatic backup. Both return raw PCM that the server wraps as a 16 kHz WAV, because the video models read WAV, not MP3
+- **Talking photo:** [MoDA](https://arxiv.org/abs/2507.03256) (fast version, default) or [SadTalker](https://github.com/OpenTalker/SadTalker) on free Hugging Face Spaces (ZeroGPU), called from the browser with `@gradio/client`. No GPU, model weights or paid API needed; the free GPU quota counts per visitor
 - **Testing:** Vitest + Supertest, with the AI/voice/video providers mocked so tests run without real API calls
 
 ## Running it locally
@@ -60,7 +60,7 @@ Per the brief, these are future work, not part of this submission:
 
 ```
 server/      Express API: script writing and voice (ElevenLabs, Gemini TTS backup)
-src/lib/talkingVideo.ts  Calls SadTalker on Hugging Face from the browser
+src/lib/talkingVideo.ts  Calls MoDA or SadTalker on Hugging Face from the browser
 prompts/     The system and script-writing prompts sent to the language model
 src/         React frontend (the four-screen flow)
 examples/    A sample run with the script, approved voice, and checks noted

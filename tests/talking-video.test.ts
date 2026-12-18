@@ -18,7 +18,9 @@ vi.mock("@gradio/client", () => ({
   },
 }));
 
-const { isHfToken, makeTalkingVideo, SPACES } = await import("../src/lib/talkingVideo");
+const { isHfToken, makeTalkingVideo: run, MODELS, SPACES } = await import("../src/lib/talkingVideo");
+// The SadTalker tests below predate the model choice; they pick SadTalker explicitly.
+const makeTalkingVideo = (p: string, v: string, cb: (x: { message: string }) => void, token?: `hf_${string}`) => run(p, v, cb, token, "sadtalker");
 
 const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
 const VOICE = "data:audio/wav;base64,UklGRgAAAABXQVZF";
@@ -136,5 +138,35 @@ describe("Hugging Face token", () => {
     };
     await expect(makeTalkingVideo(PHOTO, VOICE, () => {}, "hf_abcdefghijklmnopqrstuvwxyz")).rejects.toThrow(/did not accept the token/);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("MoDA (fast), the default model", () => {
+  const [main, backup] = MODELS.moda.spaces;
+
+  it("is used when no model is chosen, with the Space's input order: image, audio, emotion, CFG scale", async () => {
+    runs[main.id] = async function* () {
+      yield { type: "status", stage: "generating" };
+      yield { type: "data", data: [{ video: { url: "https://multimodalart-moda-fast-talking-head.hf.space/file=final_out.mp4" }, subtitles: null }] };
+    };
+    const progress: string[] = [];
+    const url = await run(PHOTO, VOICE, (p) => progress.push(p.message));
+    expect(url).toMatch(/final_out\.mp4$/);
+    expect(calls[0]).toMatchObject({ space: "multimodalart/MoDA-fast-talking-head", endpoint: "/generate_motion" });
+    const [photo, voice, emotion, cfg] = calls[0].data as [File, File, string, number];
+    expect([photo.name, voice.name, emotion, cfg]).toEqual(["photo.jpg", "voice.wav", "None", 1.2]);
+    expect(calls[0].data).toHaveLength(4);
+    expect(progress.some((m) => m.includes("under a minute"))).toBe(true);
+  });
+
+  it("moves to the backup MoDA Space, never to SadTalker", async () => {
+    runs[main.id] = async function* () {
+      yield { type: "status", stage: "error", message: "Space is sleeping" };
+    };
+    runs[backup.id] = async function* () {
+      yield { type: "data", data: [{ url: "https://zarroug-moda-fast-talking-head.hf.space/file=final_b.mp4" }] };
+    };
+    expect(await run(PHOTO, VOICE, () => {}, undefined, "moda")).toMatch(/final_b\.mp4$/);
+    expect(calls.map((c) => c.space)).toEqual([main.id, backup.id]);
   });
 });
