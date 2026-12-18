@@ -63,7 +63,7 @@ export default function App() {
     try {
       const res = await generateScript(t, previous);
       setScript(res.script);
-      setScriptNote(res.fallback ? `Written by the backup model (${res.model}) because the main model was busy or out of quota.` : "");
+      setScriptNote(res.fallback ? `Written by the backup model (${res.model}). The first model was not available: ${res.fallback}` : "");
       return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not write the script. Try again.");

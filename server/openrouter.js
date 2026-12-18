@@ -52,7 +52,14 @@ export function createOpenRouterGenerator({
       console.error("OpenRouter call failed", { status: res.status, model, detail });
       if (res.status === 401 || res.status === 403) throw new ModelError("OpenRouter rejected the API key. Check OPENROUTER_API_KEY.", 502);
       if (res.status === 429) throw new ModelError("The free DeepSeek limit on OpenRouter was reached. Wait a minute and try again.", 429);
-      throw new ModelError(`DeepSeek on OpenRouter is not available right now (${res.status}).`, res.status >= 500 ? 503 : 502);
+      // OpenRouter explains itself, e.g. a free model that needs a privacy setting, or a key credit limit.
+      let why = "";
+      try {
+        why = JSON.parse(detail)?.error?.message ?? "";
+      } catch {
+        /* not JSON */
+      }
+      throw new ModelError(`DeepSeek on OpenRouter is not available right now (${res.status}${why ? `: ${why.slice(0, 160)}` : ""}).`, res.status >= 500 ? 503 : 502);
     }
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content;
