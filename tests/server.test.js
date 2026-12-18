@@ -225,3 +225,36 @@ describe("free Microsoft Edge backup voice", async () => {
     expect(out).toEqual({ audio: "data:audio/mpeg;base64,AAA", provider: "Microsoft Edge voice", fallback: "quota_exceeded" });
   });
 });
+
+describe("DeepSeek on OpenRouter (script model)", async () => {
+  const { createOpenRouterGenerator, parseJsonObject, DEFAULT_OPENROUTER_MODEL } = await import("../server/openrouter.js");
+  const { scriptJsonSchema } = await import("../server/schemas.js");
+  const { createDefaultGenerator } = await import("../server/providers.js");
+
+  it("asks the free DeepSeek model for a JSON object and parses the answer", async () => {
+    let sent;
+    const fetchImpl = async (url, init) => {
+      sent = { url, body: JSON.parse(init.body), auth: init.headers.Authorization };
+      return { ok: true, json: async () => ({ choices: [{ message: { content: '```json\n{"script":"Hello from DeepSeek, a short test script."}\n```' } }] }) };
+    };
+    const gen = createOpenRouterGenerator({ apiKey: "k", fetchImpl });
+    const out = await gen({ system: "sys", prompt: "p", schema: scriptJsonSchema, temperature: 0.8 });
+    expect(out.script).toMatch(/DeepSeek/);
+    expect(sent.body.model).toBe(DEFAULT_OPENROUTER_MODEL);
+    expect(sent.body.response_format).toEqual({ type: "json_object" });
+    expect(sent.body.messages[0].content).toMatch(/"script"/);
+    expect(sent.auth).toBe("Bearer k");
+    expect(gen.modelName()).toBe("openrouter/deepseek/deepseek-v4.1-flash-1214:free");
+  });
+
+  it("turns a rate limit into a 429 so the next provider is tried", async () => {
+    const fetchImpl = async () => ({ ok: false, status: 429, text: async () => "rate limited" });
+    await expect(createOpenRouterGenerator({ apiKey: "k", fetchImpl })({ system: "s", prompt: "p", schema: scriptJsonSchema })).rejects.toMatchObject({ status: 429 });
+  });
+
+  it("goes first only when OPENROUTER_API_KEY is set", () => {
+    expect(createDefaultGenerator({ OPENROUTER_API_KEY: "a", GROQ_API_KEY: "b" }).modelName()).toMatch(/^openrouter\//);
+    expect(createDefaultGenerator({ GROQ_API_KEY: "b" }).modelName()).toMatch(/^groq\//);
+    expect(parseJsonObject('Sure: {"script":"x"}')).toEqual({ script: "x" });
+  });
+});

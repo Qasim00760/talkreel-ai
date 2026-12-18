@@ -1,12 +1,13 @@
 import { createGeminiGenerator, ModelError } from "./gemini.js";
 import { createGroqGenerator } from "./groq.js";
+import { createOpenRouterGenerator } from "./openrouter.js";
 
 /** Errors where another provider may still succeed: quota, overload, network, bad output. */
 const worthFallback = (err) => !(err instanceof ModelError) || err.status !== 400;
 
 /**
- * Try each provider in order. Gemini goes first; when its free quota runs out or it is overloaded,
- * the same request goes to Groq. The provider that answered is reported in the result.
+ * Try each provider in order. When one's free quota runs out or it is overloaded,
+ * the same request goes to the next. The provider that answered is reported in the result.
  */
 export function createFallbackGenerator(providers, { cooldownMs = 60_000, now = Date.now } = {}) {
   let last = providers[0];
@@ -37,14 +38,15 @@ export function createFallbackGenerator(providers, { cooldownMs = 60_000, now = 
   return generate;
 }
 
-/** Use every provider that has a key, Gemini first. */
+/** Use every provider that has a key: DeepSeek (via OpenRouter) first, then Gemini, then Groq. */
 export function createDefaultGenerator(env = process.env) {
   const providers = [];
+  if (env.OPENROUTER_API_KEY) providers.push(createOpenRouterGenerator({ apiKey: env.OPENROUTER_API_KEY, model: env.OPENROUTER_MODEL || undefined }));
   if (env.GEMINI_API_KEY) providers.push(createGeminiGenerator({ apiKey: env.GEMINI_API_KEY, timeoutMs: Number(env.GEMINI_TIMEOUT_MS) || 20_000 }));
   if (env.GROQ_API_KEY) providers.push(createGroqGenerator({ apiKey: env.GROQ_API_KEY }));
   if (!providers.length) {
     const missing = async () => {
-      throw new ModelError("The server has no AI key. Add GEMINI_API_KEY or GROQ_API_KEY to .env or to the hosting settings.", 500);
+      throw new ModelError("The server has no AI key. Add OPENROUTER_API_KEY, GEMINI_API_KEY or GROQ_API_KEY to .env or to the hosting settings.", 500);
     };
     missing.modelName = () => "";
     return missing;
