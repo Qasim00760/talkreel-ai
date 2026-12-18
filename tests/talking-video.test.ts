@@ -20,7 +20,9 @@ vi.mock("@gradio/client", () => ({
 
 const { isHfToken, makeTalkingVideo: run, MODELS, SPACES } = await import("../src/lib/talkingVideo");
 // The SadTalker tests below predate the model choice; they pick SadTalker explicitly.
-const makeTalkingVideo = (p: string, v: string, cb: (x: { message: string }) => void, token?: `hf_${string}`) => run(p, v, cb, token, "sadtalker");
+const TOKEN = "hf_abcdefghijklmnopqrstuvwx" as const;
+const makeTalkingVideo = async (p: string, v: string, cb: (x: { message: string }) => void, token: `hf_${string}` = TOKEN) => (await run(p, v, cb, token, "sadtalker")).url;
+const runModa = async (p: string, v: string, cb: (x: { message: string }) => void) => run(p, v, cb, TOKEN, "moda");
 
 const PHOTO = "data:image/jpeg;base64,/9j/AAAA";
 const VOICE = "data:audio/wav;base64,UklGRgAAAABXQVZF";
@@ -87,7 +89,7 @@ describe("error wording", () => {
       yield { type: "status", stage: "error", message: "GPU task aborted" };
     };
     await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/ran out while the video was being made/);
-    expect(calls).toHaveLength(1);
+    expect(calls.map((c) => c.space)).not.toContain(SPACES[1].id); // the other model is tried instead
   });
 
   it("reports the Space's own last message when it ends without a video, and tries the backup", async () => {
@@ -98,8 +100,8 @@ describe("error wording", () => {
     runs[SPACES[1].id] = async function* () {
       yield { type: "status", stage: "complete" };
     };
-    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/ZeroGPU worker error.*Backup: .*no video returned/);
-    expect(calls).toHaveLength(2);
+    await expect(makeTalkingVideo(PHOTO, VOICE, () => {})).rejects.toThrow(/ZeroGPU worker error.*no video returned/);
+    expect(calls.slice(0, 2).map((c) => c.space)).toEqual([SPACES[0].id, SPACES[1].id]);
   });
 
   it("does not mistake a huggingface.co connection error for a face problem", async () => {
@@ -118,12 +120,10 @@ describe("Hugging Face token", () => {
     yield { type: "data", data: [{ url: "https://x.hf.space/file=v.mp4" }] };
   };
 
-  it("is sent to the Space only when one is given", async () => {
+  it("is sent to the Space when the visitor gives one", async () => {
     runs[SPACES[0].id] = ok;
     await makeTalkingVideo(PHOTO, VOICE, () => {}, "hf_abcdefghijklmnopqrstuvwxyz");
     expect(connects[0].opts.token).toBe("hf_abcdefghijklmnopqrstuvwxyz");
-    await makeTalkingVideo(PHOTO, VOICE, () => {});
-    expect(connects[1].opts).not.toHaveProperty("token");
   });
 
   it("recognises real-looking tokens only", () => {
@@ -150,7 +150,7 @@ describe("MoDA (fast), the default model", () => {
       yield { type: "data", data: [{ video: { url: "https://multimodalart-moda-fast-talking-head.hf.space/file=final_out.mp4" }, subtitles: null }] };
     };
     const progress: string[] = [];
-    const url = await run(PHOTO, VOICE, (p) => progress.push(p.message));
+    const { url } = await runModa(PHOTO, VOICE, (p) => progress.push(p.message));
     expect(url).toMatch(/final_out\.mp4$/);
     expect(calls[0]).toMatchObject({ space: "multimodalart/MoDA-fast-talking-head", endpoint: "/generate_motion" });
     const [photo, voice, emotion, cfg] = calls[0].data as [File, File, string, number];
@@ -166,19 +166,62 @@ describe("MoDA (fast), the default model", () => {
     runs[backup.id] = async function* () {
       yield { type: "data", data: [{ url: "https://zarroug-moda-fast-talking-head.hf.space/file=final_b.mp4" }] };
     };
-    expect(await run(PHOTO, VOICE, () => {}, undefined, "moda")).toMatch(/final_b\.mp4$/);
+    expect((await runModa(PHOTO, VOICE, () => {})).url).toMatch(/final_b\.mp4$/);
     expect(calls.map((c) => c.space)).toEqual([main.id, backup.id]);
   });
 });
 
-describe("MoDA without a token", () => {
-  it("explains that the request is bigger than the free allowance instead of saying to wait 0:00:00", async () => {
+describe("when MoDA has no GPU time left", () => {
+  it("explains it without a 0:00:00 wait, skips MoDA's backup Space and makes the video with SadTalker", async () => {
     runs[MODELS.moda.spaces[0].id] = async function* () {
       yield { type: "status", stage: "error", message: "You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00" };
     };
-    const err = await run(PHOTO, VOICE, () => {}).catch((e: Error) => e.message);
-    expect(err).toMatch(/180 seconds.*Hugging Face token.*SadTalker/);
+    runs[SPACES[0].id] = async function* () {
+      yield { type: "data", data: [{ url: "https://unitedk-my-sadtalker.hf.space/file=fallback.mp4" }] };
+    };
+    const progress: string[] = [];
+    const out = await runModa(PHOTO, VOICE, (p) => progress.push(p.message));
+    expect(out).toEqual({ url: "https://unitedk-my-sadtalker.hf.space/file=fallback.mp4", model: "sadtalker" });
+    expect(calls.map((c) => c.space)).toEqual([MODELS.moda.spaces[0].id, SPACES[0].id]);
+    expect(progress.some((m) => m.includes("Trying SadTalker"))).toBe(true);
+  });
+
+  it("words the quota error for a person when every model is out of time", async () => {
+    const quota = async function* () {
+      yield { type: "status", stage: "error", message: "You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00" };
+    };
+    runs[MODELS.moda.spaces[0].id] = quota;
+    runs[SPACES[0].id] = quota;
+    const err = await runModa(PHOTO, VOICE, () => {}).catch((e: Error) => e.message);
+    expect(err).toMatch(/180 seconds.*own free Hugging Face token/);
     expect(err).not.toMatch(/0:00:00/);
-    expect(calls).toHaveLength(1); // the backup Space would be refused the same way
+  });
+});
+
+describe("without a visitor token, the server makes the video", () => {
+  it("posts the photo, voice and model to /api/video and reads the streamed result", async () => {
+    const lines = ['{"type":"progress","message":"Connecting to MoDA (fast)."}', '{"type":"done","url":"https://x.hf.space/file=v.mp4","model":"moda"}'];
+    let sent: { url: string; body: { photo: string; audio: string; model: string } } | undefined;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (typeof url === "string" && url.startsWith("data:")) return new Response(new Blob(["x"]));
+      sent = { url, body: JSON.parse(String(init?.body)) };
+      return new Response(lines.map((l) => l + "\n").join(""), { status: 200 });
+    });
+    const progress: string[] = [];
+    const out = await run(PHOTO, VOICE, (p) => progress.push(p.message), undefined, "moda");
+    vi.unstubAllGlobals();
+    expect(out).toEqual({ url: "https://x.hf.space/file=v.mp4", model: "moda" });
+    expect(sent).toMatchObject({ url: "/api/video", body: { photo: PHOTO, audio: VOICE, model: "moda" } });
+    expect(progress).toContain("Connecting to MoDA (fast).");
+    expect(calls).toHaveLength(0); // the browser did not call a Space itself
+  });
+
+  it("shows the server's error worded for a person", async () => {
+    vi.stubGlobal("fetch", async () =>
+      new Response('{"type":"error","error":"MoDA (fast): You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00"}\n'),
+    );
+    const err = await run(PHOTO, VOICE, () => {}, undefined, "moda").catch((e: Error) => e.message);
+    vi.unstubAllGlobals();
+    expect(err).toMatch(/^MoDA \(fast\): This model asks Hugging Face for 180 seconds/);
   });
 });

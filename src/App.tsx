@@ -48,6 +48,7 @@ export default function App() {
   });
   const [progress, setProgress] = useState("");
   const [video, setVideo] = useState<string | null>(null);
+  const [videoModel, setVideoModel] = useState<ModelId>(DEFAULT_MODEL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -109,7 +110,10 @@ export default function App() {
     try {
       // Exactly the approved voice clip and the uploaded photo; nothing is regenerated here.
       const token = hfToken.trim();
-      setVideo(await makeTalkingVideo(photo, audio, (p) => setProgress(p.message), isHfToken(token) ? token : undefined, model));
+      setVideoModel(model);
+      const result = await makeTalkingVideo(photo, audio, (p) => setProgress(p.message), isHfToken(token) ? token : undefined, model);
+      setVideoModel(result.model);
+      setVideo(result.url);
     } catch (err) {
       setError(message(err, "The video model returned an error."));
     }
@@ -190,7 +194,7 @@ export default function App() {
             onPhotoChange={handlePhoto}
             onCreate={handleCreateVideo}
           />}
-        {stage === "video" && <VideoStep model={model} progress={progress} output={video} error={error} onRetry={() => go("photo")} onRestart={startOver} />}
+        {stage === "video" && <VideoStep model={videoModel} progress={progress} output={video} error={error} onRetry={() => go("photo")} onRestart={startOver} />}
       </main>
 
       <PreviewPanel topic={topic} script={script} scriptApproved={scriptApproved} audio={audio} voiceApproved={voiceApproved} photo={photo} video={video} />

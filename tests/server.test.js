@@ -258,3 +258,65 @@ describe("DeepSeek on OpenRouter (script model)", async () => {
     expect(parseJsonObject('Sure: {"script":"x"}')).toEqual({ script: "x" });
   });
 });
+
+describe("talking video on the server", async () => {
+  const { createTalkingVideoRunner, SERVER_MODELS } = await import("../server/talking-video.js");
+  const PHOTO_URL = "data:image/jpeg;base64,/9j/AAAA";
+  const AUDIO_URL = "data:audio/wav;base64,UklGRgAAAABXQVZF";
+
+  function fakeConnect(outcomes) {
+    const seen = [];
+    const connect = async (id, opts) => ({
+      submit: (endpoint, data) => {
+        seen.push({ id, endpoint, token: opts.token, n: data.length });
+        return outcomes[id]();
+      },
+      close: () => {},
+    });
+    return { seen, connect };
+  }
+  const quota = async function* () {
+    yield { type: "status", stage: "error", message: "You have exceeded your ZeroGPU quota (180s requested vs. 0s left). Try again in 0:00:00" };
+  };
+
+  it("uses the owner's HF_TOKEN and returns MoDA's video", async () => {
+    const { seen, connect } = fakeConnect({
+      [SERVER_MODELS.moda.spaces[0].id]: async function* () {
+        yield { type: "data", data: [{ video: { url: "https://m.hf.space/file=final.mp4" } }] };
+      },
+    });
+    const runner = createTalkingVideoRunner({ token: "hf_owner", connect });
+    expect(runner.hasToken).toBe(true);
+    expect(await runner.make({ photo: PHOTO_URL, audio: AUDIO_URL, model: "moda" })).toEqual({ url: "https://m.hf.space/file=final.mp4", model: "moda" });
+    expect(seen[0]).toMatchObject({ id: "multimodalart/MoDA-fast-talking-head", endpoint: "/generate_motion", token: "hf_owner", n: 4 });
+  });
+
+  it("falls back to SadTalker when MoDA has no GPU time, without trying MoDA's backup Space", async () => {
+    const { seen, connect } = fakeConnect({
+      [SERVER_MODELS.moda.spaces[0].id]: quota,
+      [SERVER_MODELS.sadtalker.spaces[0].id]: async function* () {
+        yield { type: "data", data: [{ url: "https://s.hf.space/file=b.mp4" }] };
+      },
+    });
+    const progress = [];
+    const out = await createTalkingVideoRunner({ token: undefined, connect }).make({ photo: PHOTO_URL, audio: AUDIO_URL }, (m) => progress.push(m));
+    expect(out).toEqual({ url: "https://s.hf.space/file=b.mp4", model: "sadtalker" });
+    expect(seen.map((s) => s.id)).toEqual(["multimodalart/MoDA-fast-talking-head", "UnitedK/my-sadtalker"]);
+    expect(progress).toContain("MoDA (fast) could not make the video. Trying SadTalker.");
+  });
+
+  it("streams progress and the result from /api/video", async () => {
+    const video = { make: vi.fn(async (_body, onProgress) => (onProgress("Making the video."), { url: "https://v.mp4", model: "moda" })), hasToken: true };
+    const res = await request(app({ video })).post("/api/video").send({ photo: PHOTO_URL, audio: AUDIO_URL, model: "moda" });
+    expect(res.status).toBe(200);
+    expect(res.text.trim().split("\n").map((l) => JSON.parse(l))).toEqual([
+      { type: "progress", message: "Making the video." },
+      { type: "done", url: "https://v.mp4", model: "moda" },
+    ]);
+  });
+
+  it("rejects a request without a photo", async () => {
+    const res = await request(app()).post("/api/video").send({ audio: AUDIO_URL });
+    expect(res.status).toBe(400);
+  });
+});

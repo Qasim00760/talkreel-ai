@@ -23,3 +23,9 @@ export const voiceRequestSchema = z.object({
 });
 
 
+
+export const videoRequestSchema = z.object({
+  photo: z.string().startsWith("data:image/").max(3_000_000),
+  audio: z.string().startsWith("data:audio/").max(4_000_000),
+  model: z.enum(["moda", "sadtalker"]).default("moda"),
+});
