@@ -1,3 +1,5 @@
+import { ensureWav } from "./wav";
+
 export class ApiError extends Error {}
 
 async function readJson(res: Response) {
@@ -25,7 +27,11 @@ export const VOICES: { id: VoiceId; label: string; description: string }[] = [
 ];
 
 export type VoiceResponse = { audio: string; provider: string; fallback: string };
-export const generateVoice = (script: string, voice: VoiceId) => postJSON<VoiceResponse>("/api/voice", { script, voice });
+export async function generateVoice(script: string, voice: VoiceId): Promise<VoiceResponse> {
+  const res = await postJSON<VoiceResponse>("/api/voice", { script, voice });
+  // The free backup voice is MP3; the video models are given WAV.
+  return { ...res, audio: await ensureWav(res.audio) };
+}
 
 
 /** Save the finished video as a file. Falls back to opening it if the video host blocks cross-site downloads. */

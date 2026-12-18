@@ -24,7 +24,7 @@ The brief's one hard rule is that the person stays in control at every step: not
 - **Frontend:** React + TypeScript (Vite)
 - **Backend:** Node.js + Express, deployed as a single Vercel project (static site + serverless functions)
 - **Script:** Google Gemini (`@google/genai`), with Groq as an automatic fallback. It is the same two-provider pattern used in the other Generative AI projects in this portfolio, with structured JSON output and a 60-second cooldown on whichever provider last hit its quota
-- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS as an automatic backup. Both return raw PCM that the server wraps as a 16 kHz WAV, because the video models read WAV, not MP3
+- **Voice:** ElevenLabs text-to-speech (Flash v2.5, current default voices), with Gemini TTS and then the free Microsoft Edge Read Aloud voices (no key needed, MP3 converted to WAV in the browser) as automatic backups. ElevenLabs and Gemini return raw PCM that the server wraps as a 16 kHz WAV, because SadTalker reads WAV, not MP3
 - **Talking photo:** [MoDA](https://arxiv.org/abs/2507.03256) (fast version, default) or [SadTalker](https://github.com/OpenTalker/SadTalker) on free Hugging Face Spaces (ZeroGPU), called from the browser with `@gradio/client`. No GPU, model weights or paid API needed; the free GPU quota counts per visitor
 - **Testing:** Vitest + Supertest, with the AI/voice/video providers mocked so tests run without real API calls
 

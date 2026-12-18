@@ -1,9 +1,10 @@
 import { createElevenLabsClient } from "./elevenlabs.js";
+import { createEdgeTts } from "./edge-tts.js";
 import { createGeminiTts } from "./gemini-tts.js";
 import { ModelError } from "./gemini.js";
 
 /**
- * Voice chain: ElevenLabs first (the tool the brief names), Gemini TTS as the backup.
+ * Voice chain: ElevenLabs first (the tool the brief names), then Gemini TTS, then the free Microsoft Edge voices.
  * Returns which provider spoke, and why the backup was needed, so the screen can say so.
  */
 export function createVoiceChain(providers) {
@@ -16,7 +17,7 @@ export function createVoiceChain(providers) {
         return { audio, provider: p.textToSpeech.providerName?.() ?? "", fallback: reason };
       } catch (err) {
         lastErr = err;
-        reason = err.message;
+        reason ||= err.message; // the first provider's reason is the one the screen reports
         console.warn("Voice provider failed, trying the next one", p.textToSpeech.providerName?.(), err.message);
       }
     }
@@ -29,5 +30,6 @@ export function createDefaultVoiceChain(env = process.env) {
   const providers = [];
   if (env.ELEVENLABS_API_KEY) providers.push(createElevenLabsClient({ apiKey: env.ELEVENLABS_API_KEY }));
   if (env.GEMINI_API_KEY) providers.push(createGeminiTts({ apiKey: env.GEMINI_API_KEY }));
+  if (env.EDGE_TTS !== "off") providers.push(createEdgeTts()); // needs no key; EDGE_TTS=off turns it off
   return createVoiceChain(providers);
 }

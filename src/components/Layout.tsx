@@ -46,7 +46,7 @@ export function Sidebar({ stage, done, onNew }: { stage: Stage; done: Record<Sta
           <dt>Script</dt>
           <dd>Gemini, Groq</dd>
           <dt>Voice</dt>
-          <dd>ElevenLabs</dd>
+          <dd>ElevenLabs, Edge voices</dd>
           <dt>Video</dt>
           <dd>MoDA, SadTalker</dd>
         </dl>

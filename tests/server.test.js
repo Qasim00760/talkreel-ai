@@ -184,3 +184,44 @@ describe("API", () => {
     expect((await request(a).post("/api/script").send({ topic: "a new phone's camera" })).status).toBe(429);
   });
 });
+
+describe("free Microsoft Edge backup voice", async () => {
+  const { createEdgeTts, escapeXml, EDGE_VOICES } = await import("../server/edge-tts.js");
+
+  function fakeEdge(chunks) {
+    const seen = {};
+    const createClient = () => ({
+      setMetadata: async (voice, format) => Object.assign(seen, { voice, format }),
+      toStream: (text) => {
+        seen.text = text;
+        return { audioStream: (async function* () { yield* chunks; })(), metadataStream: null };
+      },
+      close: () => (seen.closed = true),
+    });
+    return { seen, createClient };
+  }
+
+  it("speaks the escaped script with the matching voice and returns an MP3 data URL", async () => {
+    const { seen, createClient } = fakeEdge([Buffer.alloc(800, 1), Buffer.alloc(800, 2)]);
+    const audio = await createEdgeTts({ createClient }).textToSpeech("Salt & pepper <fast>", "male");
+    expect(audio.startsWith("data:audio/mpeg;base64,")).toBe(true);
+    expect(seen).toMatchObject({ voice: EDGE_VOICES.male, text: "Salt &amp; pepper &lt;fast&gt;", closed: true });
+    expect(escapeXml(`"it's"`)).toBe("&quot;it&apos;s&quot;");
+  });
+
+  it("reports a plain error when no audio comes back", async () => {
+    const { createClient } = fakeEdge([]);
+    await expect(createEdgeTts({ createClient }).textToSpeech("Hello there.", "female")).rejects.toThrow(/Microsoft Edge/);
+  });
+
+  it("is used after ElevenLabs and Gemini fail, and the screen gets ElevenLabs' reason", async () => {
+    const fail = (name, msg) => {
+      const textToSpeech = async () => { throw new Error(msg); };
+      textToSpeech.providerName = () => name;
+      return { textToSpeech };
+    };
+    const edge = { textToSpeech: Object.assign(async () => "data:audio/mpeg;base64,AAA", { providerName: () => "Microsoft Edge voice" }) };
+    const out = await createVoiceChain([fail("ElevenLabs", "quota_exceeded"), fail("Gemini TTS", "not available"), edge]).speak("Hi.", "female");
+    expect(out).toEqual({ audio: "data:audio/mpeg;base64,AAA", provider: "Microsoft Edge voice", fallback: "quota_exceeded" });
+  });
+});
